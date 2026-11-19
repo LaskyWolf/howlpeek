@@ -162,6 +162,24 @@ Item {
         }
     }
 
+    // The pages of the spread before and the two after, drawn now so a turn has them ready (they are the
+    // eight pages from 2·spread−3 on). Each page keeps its slot, number modulo 8: a turn moves only two slots.
+    // Were every slot to shift, a page would for a moment belong to none, and Qt's small cache of unused
+    // pictures would drop it just before the turn needs it.
+    Item {
+        visible: false
+        Repeater {
+            model: 8
+            Page {
+                required property int index
+                readonly property int first: 2 * book.spread - 3
+                readonly property int ahead: first + ((index - first) % 8 + 8) % 8
+                page: ahead >= 0 && ahead < book.pageCount ? ahead : -1
+                leftSide: page % 2 === 1
+            }
+        }
+    }
+
     // The wheel turns pages: a notch, or a whole touchpad swipe's worth of small steps, is one page.
     // A sideways swipe turns too: left to go forward, as you push a page.
     WheelHandler {
@@ -200,8 +218,11 @@ Item {
             width: slot.points.width * book.scale
             height: slot.points.height * book.scale
             asynchronous: true
-            cache: false
-            source: slot.page >= 0 ? `image://pdfpage/${slot.page}/${encodeURIComponent(book.path)}/${book.revision}` : ""
+            // Cached, and the spreads around are drawn ahead (see `ahead`): a turn shows pages already drawn,
+            // not blank paper waiting for the renderer. The revision in the URL keeps an edited file fresh.
+            cache: true
+            // Waits for the size too: asked before it, the renderer would draw a picture nobody uses
+            source: slot.page >= 0 && sourceSize.width > 0 ? `image://pdfpage/${slot.page}/${encodeURIComponent(book.path)}/${book.revision}` : ""
             // pixels per point, capped at 16 Mpx a page like the reader
             readonly property real density: Math.min(book.scale * Screen.devicePixelRatio,
                                                      Math.sqrt(16e6 / Math.max(1, slot.points.width * slot.points.height)))
