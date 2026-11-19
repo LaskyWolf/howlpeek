@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A PDF for reading: every page in one scrolling column, zoom, PageUp/PageDown, Ctrl+F search, drag to select text.
+// B or the Book button shows two pages side by side instead (PdfBook.qml).
 // E or the Edit button swaps the reader for the drawing editor (PdfEditor.qml).
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,6 +14,9 @@ ColumnLayout {
     property string fit: "width" // "width", "page", or "" once you zoom by hand
     readonly property var found: reader.searchModel
     property bool editing
+    readonly property bool bookOn: settings.book && !editing
+    // The page in view, whichever of the reader and the book shows it
+    readonly property int currentPage: bookOn ? book.currentPage : reader.currentPage
     readonly property string failure: doc.status === PdfDocument.Error ? "The PDF is damaged or can't be read." : ""
     spacing: 0
 
@@ -28,12 +33,29 @@ ColumnLayout {
         editing = on
         if (!on) {
             reader.revision++ // a save changed the file: show the drawings in it
-            Qt.callLater(reader.goToPage, page) // once the reader is laid out again
+            book.revision++
+            Qt.callLater(view.bookOn ? book.goToPage : reader.goToPage, page) // once the reader is laid out again
             view.forceActiveFocus() // hand the keys back to the window
         }
         return true
     }
     Shortcut { sequence: "E"; enabled: !view.editing; onActivated: view.setEditing(true) }
+    Shortcut { sequence: "B"; enabled: !view.editing; onActivated: view.setBook(!settings.book) }
+
+    // Remembered: a reader who likes books opens every PDF as one
+    Settings {
+        id: settings
+        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/quickpeek/quickpeek.conf"
+        category: "pdf"
+        property bool book: false
+    }
+
+    /// Turns the book on or off on the page you were reading
+    function setBook(on) {
+        const page = view.currentPage
+        settings.book = on
+        Qt.callLater(on ? book.goToPage : reader.goToPage, page) // once the other one is laid out
+    }
 
     PdfDocument { id: doc; onStatusChanged: view.refit() }
 
@@ -73,8 +95,9 @@ ColumnLayout {
     }
     TextEdit { id: clipboard; visible: false } // QML's way to the clipboard
 
-    Shortcut { sequences: [StandardKey.MoveToPreviousPage]; onActivated: view.goTo(reader.currentPage - 1) }
-    Shortcut { sequences: [StandardKey.MoveToNextPage]; onActivated: view.goTo(reader.currentPage + 1) }
+    // In the book the same keys turn its pages (PdfBook.qml): two shortcuts on one key would both stay silent
+    Shortcut { sequences: [StandardKey.MoveToPreviousPage]; enabled: !view.bookOn; onActivated: view.goTo(reader.currentPage - 1) }
+    Shortcut { sequences: [StandardKey.MoveToNextPage]; enabled: !view.bookOn; onActivated: view.goTo(reader.currentPage + 1) }
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; onActivated: view.zoom(1.25) }
     Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: view.zoom(1 / 1.25) }
     Shortcut { sequences: [StandardKey.Find]; onActivated: searchBar.open() }
@@ -97,17 +120,19 @@ ColumnLayout {
         visible: !view.editing
 
         Label {
-            text: doc.pageCount > 0 ? `Page ${reader.currentPage + 1} of ${doc.pageCount}` : ""
+            text: view.bookOn ? book.label : doc.pageCount > 0 ? `Page ${reader.currentPage + 1} of ${doc.pageCount}` : ""
             enabled: false // dimmed: information, not a control
         }
         Item { Layout.fillWidth: true }
         Tool { name: "edit-copy"; tip: "Copy the selected text (Ctrl+C)"; label: "Copy"; visible: reader.selectedText !== ""; onClicked: view.copy() }
         Tool { name: "edit-find"; tip: "Find (Ctrl+F)"; onClicked: searchBar.open() }
         Tool { name: "document-edit"; label: "Edit"; tip: "Draw shapes, highlight and write text on the pages (E)"; onClicked: view.setEditing(true) }
-        Tool { name: "zoom-out"; tip: "Zoom out (Ctrl+-)"; onClicked: view.zoom(1 / 1.25) }
-        Tool { name: "zoom-in"; tip: "Zoom in (Ctrl++)"; onClicked: view.zoom(1.25) }
-        Tool { name: "zoom-fit-width"; tip: "Fit width"; checked: view.fit === "width"; onClicked: view.fit = "width" }
-        Tool { name: "zoom-fit-best"; tip: "Fit page"; checked: view.fit === "page"; onClicked: view.fit = "page" }
+        Tool { name: "view-pages-facing"; label: "Book"; tip: "Two pages side by side, like a book (B)"; checked: settings.book; onClicked: view.setBook(!settings.book) }
+        // The book always fits a whole spread to the window
+        Tool { name: "zoom-out"; tip: "Zoom out (Ctrl+-)"; visible: !view.bookOn; onClicked: view.zoom(1 / 1.25) }
+        Tool { name: "zoom-in"; tip: "Zoom in (Ctrl++)"; visible: !view.bookOn; onClicked: view.zoom(1.25) }
+        Tool { name: "zoom-fit-width"; tip: "Fit width"; visible: !view.bookOn; checked: view.fit === "width"; onClicked: view.fit = "width" }
+        Tool { name: "zoom-fit-best"; tip: "Fit page"; visible: !view.bookOn; checked: view.fit === "page"; onClicked: view.fit = "page" }
     }
 
     Loader {
@@ -120,7 +145,7 @@ ColumnLayout {
         sourceComponent: PdfEditor {
             document: doc
             path: decodeURIComponent(doc.source.toString().replace(/^file:\/\//, ""))
-            startPage: reader.currentPage
+            startPage: view.currentPage
             onDone: view.setEditing(false)
         }
     }
@@ -135,6 +160,7 @@ ColumnLayout {
         // Space and the arrows from the window.
         FocusScope {
             anchors.fill: parent
+            visible: !view.bookOn
             PdfReader {
                 id: reader
                 anchors.fill: parent
@@ -144,9 +170,17 @@ ColumnLayout {
             }
         }
 
+        PdfBook {
+            id: book
+            anchors.fill: parent
+            visible: view.bookOn
+            document: doc
+        }
+
         // Ctrl+wheel zooms; without Ctrl the wheel falls through to the pages and scrolls
         Item {
             anchors.fill: parent
+            enabled: !view.bookOn
             WheelHandler {
                 target: null
                 acceptedModifiers: Qt.ControlModifier
@@ -165,6 +199,8 @@ ColumnLayout {
             padding: 4
 
             function open() {
+                if (view.bookOn)
+                    view.setBook(false) // matches are highlighted in the reader
                 visible = true
                 field.forceActiveFocus()
                 field.selectAll()
