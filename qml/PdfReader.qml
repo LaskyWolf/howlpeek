@@ -165,8 +165,14 @@ Item {
                     cache: false
                     source: `image://pdfpage/${pageHolder.index}/${encodeURIComponent(root.path)}/${root.revision}`
                     // pixels per point, capped at 16 Mpx a page so deep zoom can't eat gigabytes
-                    readonly property real density: Math.min(root.renderScale * Screen.devicePixelRatio,
+                    readonly property real wanted: Math.min(root.renderScale * Screen.devicePixelRatio,
                                                              Math.sqrt(16e6 / (paper.pagePointSize.width * paper.pagePointSize.height)))
+                    // Pixels per point, kept while the window or the side panel changes size: a page shown a bit smaller
+                    // uses the sharper picture it has, and only a page grown past it is drawn again, once the size settles.
+                    property real density
+                    onWantedChanged: if (!density) density = wanted; else settle.restart()
+                    Component.onCompleted: density = wanted
+                    Timer { id: settle; interval: 250; onTriggered: if (parent.wanted > parent.density * 1.1 || parent.wanted < parent.density / 2) parent.density = parent.wanted }
                     sourceSize: Qt.size(Math.round(paper.pagePointSize.width * density), Math.round(paper.pagePointSize.height * density))
                     fillMode: Image.PreserveAspectFit
                     width: paper.pagePointSize.width * root.renderScale

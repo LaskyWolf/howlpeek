@@ -234,8 +234,14 @@ Item {
             // Waits for the size too: asked before it, the renderer would draw a picture nobody uses
             source: slot.page >= 0 && sourceSize.width > 0 ? book.pageSource(slot.page) : ""
             // picture pixels per page unit, capped at 16 Mpx a page like the reader
-            readonly property real density: Math.min(book.scale * Screen.devicePixelRatio, book.maxDensity,
+            readonly property real wanted: Math.min(book.scale * Screen.devicePixelRatio, book.maxDensity,
                                                      Math.sqrt(16e6 / Math.max(1, slot.points.width * slot.points.height)))
+            // Pixels per point, kept while the window or the side panel changes size: a page shown a bit smaller
+            // uses the sharper picture it has, and only a page grown past it is drawn again, once the size settles.
+            property real density
+            onWantedChanged: if (!density) density = wanted; else settle.restart()
+            Component.onCompleted: density = wanted
+            Timer { id: settle; interval: 250; onTriggered: if (parent.wanted > parent.density * 1.1 || parent.wanted < parent.density / 2) parent.density = parent.wanted }
             sourceSize: Qt.size(Math.round(slot.points.width * density), Math.round(slot.points.height * density))
             layer.enabled: true
             layer.effect: MultiEffect { // the paper lifts off the window a little

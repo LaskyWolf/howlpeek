@@ -64,7 +64,14 @@ ListView {
             width: strip.column
             height: parent.height
             asynchronous: true
-            readonly property real density: Math.min(strip.column / Math.max(1, slot.size.width) * Screen.devicePixelRatio, strip.maxDensity)
+            retainWhileLoading: true // a page drawn again keeps its old picture until the new one is ready
+            readonly property real wanted: Math.min(strip.column / Math.max(1, slot.size.width) * Screen.devicePixelRatio, strip.maxDensity)
+            // Pixels per point, kept while the window or the side panel changes size: a page shown a bit smaller
+            // uses the sharper picture it has, and only a page grown past it is drawn again, once the size settles.
+            property real density
+            onWantedChanged: if (!density) density = wanted; else settle.restart()
+            Component.onCompleted: density = wanted
+            Timer { id: settle; interval: 250; onTriggered: if (parent.wanted > parent.density * 1.1 || parent.wanted < parent.density / 2) parent.density = parent.wanted }
             sourceSize: Qt.size(Math.round(slot.size.width * density), Math.round(slot.size.height * density))
             source: sourceSize.width > 0 ? strip.pageSource(slot.index) : ""
             // A page still decoding shows as faint paper, so the strip never flashes the window behind
