@@ -474,3 +474,145 @@ void add_ai_overlay(QQmlApplicationEngine &engine)
 {
     engine.addImageProvider(QStringLiteral("aioverlay"), new OverlayProvider);
 }
+
+// The image editor (rust/edit.rs)
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPainter>
+#include <QPainterPath>
+#include <QSaveFile>
+#include <QtMath>
+namespace {
+QMutex edit_mutex;
+QImage edited; // the picture being edited, shown by ImageEditor as image://editimage/REVISION
+
+class EditProvider : public QQuickImageProvider
+{
+public:
+    EditProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
+    QImage requestImage(const QString &, QSize *size, const QSize &) override
+    {
+        QMutexLocker lock(&edit_mutex);
+        *size = edited.size();
+        return edited;
+    }
+};
+}
+
+void set_edit_image(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels)
+{
+    const QImage image = wrap(width, height, pixels, QImage::Format_ARGB32).copy();
+    QMutexLocker lock(&edit_mutex);
+    edited = image;
+}
+
+void add_edit_image(QQmlApplicationEngine &engine)
+{
+    engine.addImageProvider(QStringLiteral("editimage"), new EditProvider);
+}
+
+// Turned by `degrees` around the centre, then cut to the largest rectangle of the same shape that has no
+// empty corners: what straightening a photo means.
+Pixels straighten_pixels(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels, double degrees)
+{
+    const QImage image = wrap(width, height, pixels, QImage::Format_ARGB32);
+    const double c = std::abs(qCos(qDegreesToRadians(degrees))), s = std::abs(qSin(qDegreesToRadians(degrees)));
+    const double k = std::min(width / (width * c + height * s), height / (width * s + height * c));
+    const QImage turned = image.transformed(QTransform().rotate(degrees), Qt::SmoothTransformation);
+    const int w = int(width * k), h = int(height * k);
+    return to_pixels(turned.copy((turned.width() - w) / 2, (turned.height() - h) / 2, w, h));
+}
+
+// Draws the annotations, a JSON list of {k: kind, c: color, w: line width, p: [[x, y], …], t: text, n: number}
+// in picture pixels. Kinds: pen, line, arrow, rect, ellipse, text, number, blur.
+Pixels annotate_pixels(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels, rust::Str json)
+{
+    QImage image = wrap(width, height, pixels, QImage::Format_ARGB32).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    for (const QJsonValue &value : QJsonDocument::fromJson(QByteArray::fromStdString(std::string(json))).array()) {
+        const QJsonObject shape = value.toObject();
+        const QString kind = shape[u"k"].toString();
+        const QColor color(shape[u"c"].toString());
+        const double line = shape[u"w"].toDouble(4);
+        QList<QPointF> points;
+        for (const QJsonValue &p : shape[u"p"].toArray())
+            points << QPointF(p.toArray()[0].toDouble(), p.toArray()[1].toDouble());
+        if (points.isEmpty())
+            continue;
+        const QRectF box = QRectF(points.first(), points.last()).normalized();
+        painter.setPen(QPen(color, line, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+        if (kind == u"pen") {
+            QPainterPath path(points.first());
+            for (const QPointF &p : points)
+                path.lineTo(p);
+            painter.drawPath(path);
+        } else if (kind == u"line" || kind == u"arrow") {
+            painter.drawLine(points.first(), points.last());
+            if (kind == u"arrow") { // a filled head, sized by the line
+                const QLineF shaft(points.last(), points.first());
+                const double head = 4 * line + 8;
+                QPolygonF tip;
+                tip << points.last();
+                for (const double turn : {-25.0, 25.0}) {
+                    QLineF side = shaft;
+                    side.setAngle(shaft.angle() + turn);
+                    side.setLength(head);
+                    tip << side.p2();
+                }
+                painter.setBrush(color);
+                painter.drawPolygon(tip);
+            }
+        } else if (kind == u"rect") {
+            painter.drawRect(box);
+        } else if (kind == u"ellipse") {
+            painter.drawEllipse(box);
+        } else if (kind == u"text") {
+            QFont font = painter.font();
+            font.setPixelSize(int(line * 6));
+            painter.setFont(font);
+            painter.drawText(points.first(), shape[u"t"].toString());
+        } else if (kind == u"number") { // a filled circle with the number in white
+            const double radius = line * 3 + 6;
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(color);
+            painter.drawEllipse(points.first(), radius, radius);
+            QFont font = painter.font();
+            font.setPixelSize(int(radius * 1.2));
+            font.setBold(true);
+            painter.setFont(font);
+            painter.setPen(Qt::white);
+            painter.drawText(QRectF(points.first() - QPointF(radius, radius), QSizeF(2 * radius, 2 * radius)), Qt::AlignCenter, QString::number(shape[u"n"].toInt()));
+        } else if (kind == u"blur") { // shrunk and grown back: details gone, colors kept
+            const QRect area = box.toAlignedRect().intersected(image.rect());
+            if (area.width() < 2 || area.height() < 2)
+                continue;
+            const QImage part = image.copy(area);
+            const QSize small = (part.size() / 16).expandedTo(QSize(1, 1));
+            painter.drawImage(area, part.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                                        .scaled(part.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+        }
+    }
+    painter.end();
+    return to_pixels(image);
+}
+
+// Saves 0xAARRGGBB pixels in the format the path's suffix names, through a temporary file: a failed save
+// never leaves half a picture. The error, or empty.
+rust::String save_pixels(rust::Str path, std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels)
+{
+    QImage image = wrap(width, height, pixels, QImage::Format_ARGB32);
+    const QString suffix = QFileInfo(q(path)).suffix().toLower();
+    if (suffix == u"jpg" || suffix == u"jpeg" || suffix == u"bmp")
+        image = image.convertToFormat(QImage::Format_RGB32); // no transparency there: it would turn black
+    QSaveFile file(q(path));
+    if (!file.open(QIODevice::WriteOnly))
+        return r(file.errorString());
+    if (!image.save(&file, suffix.toLatin1().constData(), suffix == u"jpg" || suffix == u"jpeg" ? 95 : -1))
+        return r(QStringLiteral("this format can't be saved"));
+    if (!file.commit())
+        return r(file.errorString());
+    return {};
+}

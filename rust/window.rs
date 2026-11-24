@@ -6,6 +6,7 @@ mod ai;
 mod app;
 mod browse;
 mod comic;
+mod edit;
 mod embedded;
 mod convert;
 mod desktop;
@@ -48,6 +49,7 @@ fn main() {
         helpers::block_network(engine.as_mut());
         helpers::add_pdf_pages(engine.as_mut());
         helpers::add_ai_overlay(engine.as_mut());
+        helpers::add_edit_image(engine.as_mut());
         engine.load(&QUrl::from("qrc:/qt/qml/com/howlpeek/qml/Main.qml"));
     }
     // Exit without tearing anything down: worker threads (ffmpeg's decoders too) may still be running,

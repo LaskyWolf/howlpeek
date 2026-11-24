@@ -25,6 +25,7 @@ Previews for images, PDF, video, 3D models, code and more.
 ## What it previews
 
 - **Images:** zoom, pick a subject with AI, find and copy text in the picture (OCR), enlarge 2x or 4x.
+- **Image editing (E):** turn, mirror, crop, straighten, resize, brightness / contrast / saturation / gamma, red eye, and annotations: arrows, shapes, text, numbered markers, blur. Undo and redo; save over the picture or as a copy.
 - **PDF:** read as pages, as a book with page turns or as a Webtoon strip; search, draw, highlight and write on it. The original is never changed: the edit is saved as a new PDF.
 - **Comics:** `.cbz`, `.cbr`, `.cb7`, `.cbt` and folders of pictures, as a book with page turns or as a Webtoon strip.
 - **Word and e-books:** pages with text and picture selection.
@@ -50,6 +51,7 @@ Inside a preview:
 | F2, Delete | Rename, move to trash |
 | F11 | Full screen |
 | B, W | PDFs and comics: book, Webtoon strip |
+| E | Edit the picture or the PDF; Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+S saves, Esc leaves |
 
 Right-click in the preview for the file menu: Open With, Show in Folder, Set as Wallpaper.
 

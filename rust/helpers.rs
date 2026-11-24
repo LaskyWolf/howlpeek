@@ -73,6 +73,15 @@ pub mod ffi {
         /// Premultiplied pixels served as `image://aioverlay/ANYTHING`.
         fn set_ai_overlay(width: i32, height: i32, pixels: &[u32]);
         fn add_ai_overlay(engine: Pin<&mut QQmlApplicationEngine>);
+        /// The picture the image editor shows, as `image://editimage/ANYTHING`; 0xAARRGGBB not premultiplied.
+        fn set_edit_image(width: i32, height: i32, pixels: &[u32]);
+        fn add_edit_image(engine: Pin<&mut QQmlApplicationEngine>);
+        /// Turned by `degrees` and cut to the largest same-shape rectangle without empty corners.
+        fn straighten_pixels(width: i32, height: i32, pixels: &[u32], degrees: f64) -> Pixels;
+        /// Draws annotations (JSON, picture pixels; see cpp/helpers.cpp) onto the picture.
+        fn annotate_pixels(width: i32, height: i32, pixels: &[u32], json: &str) -> Pixels;
+        /// Saves in the format of the path's suffix, through a temporary file. The error, or empty.
+        fn save_pixels(path: &str, width: i32, height: i32, pixels: &[u32]) -> String;
     }
 
     /// A rendered page: 0xffRRGGBB pixels, row by row.

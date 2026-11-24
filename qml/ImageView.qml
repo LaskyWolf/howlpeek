@@ -2,7 +2,7 @@
 // A picture, fitted to the window. Wheel zooms around the pointer, dragging pans, double-click fits again.
 // Ctrl+L / Ctrl+R turn the view (never the file), like Gwenview.
 // The toolbar's AI tools: Subject (S) picks what to keep and copies or saves it cut out; Text (T) finds the
-// lines of text, click one to see and copy its paragraph.
+// lines of text, click one to see and copy its paragraph. Edit (E) opens ImageEditor.qml in its place.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -10,7 +10,10 @@ import com.howlpeek
 
 ColumnLayout {
     id: view
-    property alias source: image.source
+    property url source
+    property int revision // goes up when the editor saved over the file: the picture is read again
+    property bool editing
+    readonly property string status: editing ? editor.item?.status ?? "" : "" // for the window's info line
     // Why the picture can't be shown ("" when it can): the window says it in place of the preview
     readonly property string failure: image.status === Image.Error ? "The picture is damaged or in a format that can't be read." : ""
     property string path // the file: the cut-out is saved next to it, the found text is cached by it
@@ -68,19 +71,39 @@ ColumnLayout {
         return false
     }
 
-    Shortcut { sequences: ["+", "="]; onActivated: flick.zoomAt(1.25, flick.width / 2, flick.height / 2) }
-    Shortcut { sequence: "-"; onActivated: flick.zoomAt(1 / 1.25, flick.width / 2, flick.height / 2) }
-    Shortcut { sequence: "Ctrl+L"; onActivated: view.turn -= 90 }
-    Shortcut { sequence: "Ctrl+R"; onActivated: view.turn += 90 }
-    Shortcut { sequence: "1"; onActivated: flick.zoom = 1 }
-    Shortcut { sequence: "0"; onActivated: flick.zoom = 0 }
-    Shortcut { sequence: "S"; enabled: image.frameCount <= 1; onActivated: view.toggle("subject") }
-    Shortcut { sequence: "T"; onActivated: view.toggle("text") }
-    Shortcut { sequences: [StandardKey.Undo]; enabled: view.mode === "subject"; onActivated: tools.pick(0, 0, "undo", view.reach) }
+    Shortcut { sequences: ["+", "="]; enabled: !view.editing; onActivated: flick.zoomAt(1.25, flick.width / 2, flick.height / 2) }
+    Shortcut { sequence: "-"; enabled: !view.editing; onActivated: flick.zoomAt(1 / 1.25, flick.width / 2, flick.height / 2) }
+    Shortcut { sequence: "Ctrl+L"; enabled: !view.editing; onActivated: view.turn -= 90 }
+    Shortcut { sequence: "Ctrl+R"; enabled: !view.editing; onActivated: view.turn += 90 }
+    Shortcut { sequence: "1"; enabled: !view.editing; onActivated: flick.zoom = 1 }
+    Shortcut { sequence: "0"; enabled: !view.editing; onActivated: flick.zoom = 0 }
+    Shortcut { sequence: "S"; enabled: !view.editing && image.frameCount <= 1; onActivated: view.toggle("subject") }
+    Shortcut { sequence: "T"; enabled: !view.editing; onActivated: view.toggle("text") }
+    Shortcut { sequences: [StandardKey.Undo]; enabled: !view.editing && view.mode === "subject"; onActivated: tools.pick(0, 0, "undo", view.reach) }
+
+    Shortcut { sequence: "E"; enabled: !view.editing && view.editable; onActivated: view.setEditing(true) }
+
+    onEditableChanged: if (editable && Qt.application.arguments.includes("--edit")) setEditing(true) // for tests: snapshot the editor
+    readonly property bool editable: image.status === Image.Ready && image.frameCount <= 1 && view.path !== ""
+    /// Swaps the viewer for the editor. False while it asks about unsaved edits; `then` runs once you chose
+    /// Save or Discard.
+    function setEditing(on, then) {
+        if (on === editing)
+            return true
+        if (!on && !editor.item.leave(() => { if (view.setEditing(false)) then?.() }))
+            return false
+        mode = ""
+        editing = on
+        if (!on)
+            view.forceActiveFocus() // hand the keys back to the window
+        return true
+    }
 
     // For the window: the modes in the rail, what the active mode offers in the header, zoom in the corner
     property int reach // the subject's "select less ⟷ more", -8..8
-    property Component railTools: Component {
+    property Component railTools: editing ? editor.item?.railTools ?? null : viewerRail
+    Component {
+        id: viewerRail
         ColumnLayout {
             spacing: 4
             RailButton {
@@ -99,9 +122,18 @@ ColumnLayout {
             RailSeparator {}
             RailButton { name: "object-rotate-left"; tip: "Turn left (Ctrl+L)"; onClicked: view.turn -= 90 }
             RailButton { name: "object-rotate-right"; tip: "Turn right (Ctrl+R)"; onClicked: view.turn += 90 }
+            RailSeparator {}
+            RailButton {
+                name: "document-edit"
+                tip: view.editable ? "Edit: crop, straighten, resize, colors, red eye, annotate (E)" : "Edit: not for animations"
+                enabled: view.editable
+                onClicked: view.setEditing(true)
+            }
         }
     }
-    property Component headerTools: Component {
+    property Component headerTools: editing ? editor.item?.headerTools ?? null : viewerHeader
+    Component {
+        id: viewerHeader
         RowLayout {
             spacing: 4
             Label {
@@ -141,7 +173,9 @@ ColumnLayout {
         }
     }
     // Zoom as one block: [ − | 100% | + ]. The percentage switches between fitting the window and actual size.
-    property Component cornerTools: Component {
+    property Component cornerTools: editing ? null : viewerCorner
+    Component {
+        id: viewerCorner
         RowLayout {
             spacing: 0
             Tool { name: "list-remove"; tip: "Zoom out (-)"; onClicked: flick.zoomAt(1 / 1.25, flick.width / 2, flick.height / 2) }
@@ -158,10 +192,25 @@ ColumnLayout {
         }
     }
 
+    Loader {
+        id: editor
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        active: view.editing
+        visible: active
+        focus: true
+        sourceComponent: ImageEditor {
+            path: view.path
+            onDone: view.setEditing(false)
+            onSaved: target => { if (target === view.path) view.revision++ }
+        }
+    }
+
     Flickable {
         id: flick
         Layout.fillWidth: true
         Layout.fillHeight: true
+        visible: !view.editing
         clip: true
         property real zoom: 0 // 0 = fit to the window
         // the picture's size as shown: width and height swap when it's turned sideways
@@ -179,6 +228,8 @@ ColumnLayout {
         // A plain Image, not AnimatedImage: QMovie ignores EXIF rotation and reports a damaged file as ready
         Image {
             id: image
+            // a #fragment never reaches the file, but makes the URL new: the saved picture is read, not the cached one
+            source: view.revision ? view.source + "#" + view.revision : view.source
             asynchronous: true
             autoTransform: true // photos taken sideways stand upright
             smooth: true

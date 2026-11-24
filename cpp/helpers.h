@@ -48,3 +48,8 @@ Pixels scale_pixels(std::int32_t width, std::int32_t height, rust::Slice<const s
 void copy_image(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels);
 void set_ai_overlay(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels);
 void add_ai_overlay(QQmlApplicationEngine &engine);
+void set_edit_image(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels);
+void add_edit_image(QQmlApplicationEngine &engine);
+Pixels straighten_pixels(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels, double degrees);
+Pixels annotate_pixels(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels, rust::Str json);
+rust::String save_pixels(rust::Str path, std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels);
