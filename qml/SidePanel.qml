@@ -39,12 +39,12 @@ Pane {
     // Right-clicks here are not for the file menu behind the panel
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton }
 
-    Rectangle { // the thin line between the preview and the panel
+    Rectangle { // the line between the preview and the panel: the text color, faded, so it shows in light and dark themes
         x: -panel.leftPadding
+        y: -panel.topPadding
         width: 1
         height: parent.height + panel.topPadding + panel.bottomPadding
-        y: -panel.topPadding
-        color: Qt.alpha(palette.mid, 0.6)
+        color: Qt.alpha(Kirigami.Theme.textColor, 0.35)
     }
 
     ScrollView {
@@ -63,7 +63,7 @@ Pane {
                     implicitWidth: 56
                     implicitHeight: 56
                     Image {
-                        anchors.centerIn: parent
+                        anchors.fill: parent // a tall photo stays inside its square, not over the text below
                         visible: panel.picture
                         source: panel.picture ? panel.source : ""
                         sourceSize: Qt.size(56, 56) // decodes only a small copy
