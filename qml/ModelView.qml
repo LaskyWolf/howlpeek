@@ -7,7 +7,7 @@ import QtQuick.Layouts
 import QtQuick3D
 import QtQuick3D.Helpers
 import QtQuick3D.AssetUtils
-import com.quickpeek
+import com.howlpeek
 
 ColumnLayout {
     id: view
@@ -139,7 +139,7 @@ ColumnLayout {
                 opacity: status === RuntimeLoader.Success ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                 onBoundsChanged: view.fit()
-                onStatusChanged: if (status === RuntimeLoader.Error) console.warn("quickpeek: 3D model:", errorString)
+                onStatusChanged: if (status === RuntimeLoader.Error) console.warn("howlpeek: 3D model:", errorString)
             }
             Loader3D {
                 id: scene

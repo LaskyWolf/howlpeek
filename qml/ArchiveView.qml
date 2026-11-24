@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl // IconImage: theme icons by name
 import QtQuick.Layouts
-import com.quickpeek
+import com.howlpeek
 
 ColumnLayout {
     id: view

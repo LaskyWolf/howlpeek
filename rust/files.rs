@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn groups_folders_and_keeps_the_shown_hidden_file() {
-        let dir = std::env::temp_dir().join(format!("quickpeek-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("howlpeek-test-{}", std::process::id()));
         fs::create_dir_all(dir.join("zfolder")).unwrap();
         for name in ["b.txt", "a.txt", ".hidden", ".other"] {
             fs::write(dir.join(name), "x").unwrap();

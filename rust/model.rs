@@ -306,7 +306,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str, data: &[u8]) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("quickpeek-model-test-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("howlpeek-model-test-{}-{name}", std::process::id()));
         std::fs::write(&path, data).unwrap();
         path
     }

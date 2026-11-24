@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! AI tools on pictures: pick a subject (Segment Anything 2.1, outlines sharpened by BiRefNet / ToonOut)
 //! and find text (PaddleOCR). ONNX Runtime is loaded from the system at run time (onnxruntime-cpu);
-//! the models are downloaded once into ~/.local/share/quickpeek/models.
+//! the models are downloaded once into ~/.local/share/howlpeek/models.
 
 use crate::helpers;
 use core::pin::Pin;
@@ -95,7 +95,7 @@ const HINT: &str = "Click what to keep · Shift+click adds · Ctrl+click cuts aw
 
 /// Not in the cache: cleaning the cache must never delete these.
 fn models_dir() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share/quickpeek/models")
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share/howlpeek/models")
 }
 
 /// Path to a model file, downloading it first if needed. Worker thread.
@@ -170,7 +170,7 @@ fn runtime() -> Res<&'static Environment> {
             }
             const LC_NUMERIC: i32 = 1; // glibc
             unsafe { setlocale(LC_NUMERIC, c"C".as_ptr()) };
-            ort::init_from("libonnxruntime.so.1").map_err(err)?.with_name("quickpeek").build().map_err(err)
+            ort::init_from("libonnxruntime.so.1").map_err(err)?.with_name("howlpeek").build().map_err(err)
         })
         .as_ref()
         .map_err(Clone::clone)

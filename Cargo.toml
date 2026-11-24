@@ -1,5 +1,5 @@
 [package]
-name = "quickpeek"
+name = "howlpeek"
 version = "1.0.1"
 edition = "2024"
 license = "GPL-3.0-or-later"
@@ -37,5 +37,5 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 cxx-qt-build = "0.10"
 
 [[bin]]
-name = "quickpeek-window"
+name = "howlpeek-window"
 path = "rust/window.rs"

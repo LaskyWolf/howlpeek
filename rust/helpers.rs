@@ -21,7 +21,7 @@ pub mod ffi {
     }
 
     unsafe extern "C++" {
-        include!("quickpeek/cpp/helpers.h");
+        include!("howlpeek/cpp/helpers.h");
         fn create_app(args: Vec<String>);
         fn exec_app() -> i32;
         fn mime_info(path: &str) -> MimeInfo;

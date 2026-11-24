@@ -6,7 +6,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import com.quickpeek
+import com.howlpeek
 
 ColumnLayout {
     id: view

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! KDEQuickPeek launcher. `quickpeek FILE` hands FILE to the QuickPeek window that is already
+//! HowlPeek launcher. `howlpeek FILE` hands FILE to the HowlPeek window that is already
 //! running, without loading Qt, so Space in Dolphin answers in a few milliseconds.
-//! When no window runs yet, it starts the window (`quickpeek-window`, next to this binary).
+//! When no window runs yet, it starts the window (`howlpeek-window`, next to this binary).
 
 mod socket;
 
@@ -78,9 +78,9 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     // No window yet: start one, with the file
-    let window = std::env::current_exe().map(|exe| exe.with_file_name("quickpeek-window")).unwrap_or_default();
+    let window = std::env::current_exe().map(|exe| exe.with_file_name("howlpeek-window")).unwrap_or_default();
     let error = Command::new(&window).args(&args).exec();
-    eprintln!("quickpeek: cannot start {}: {error}", window.display());
+    eprintln!("howlpeek: cannot start {}: {error}", window.display());
     ExitCode::FAILURE
 }
 

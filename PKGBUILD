@@ -1,8 +1,10 @@
-# Personal package for KDEQuickPeek. Build and install from this folder: makepkg -si
-pkgname=quickpeek
+# Personal package for HowlPeek. Build and install from this folder: makepkg -si
+pkgname=howlpeek
 pkgver=1.0.1
 pkgrel=1
-pkgdesc="KDEQuickPeek: quick file previewer for KDE Plasma (Space to preview)"
+replaces=(quickpeek)  # the app's old name
+conflicts=(quickpeek)
+pkgdesc="HowlPeek: quick file previewer for KDE Plasma (Space to preview)"
 arch=(x86_64)
 makedepends=(cargo)
 options=(!lto)  # GCC LTO objects from the C++ helpers are unreadable for the Rust linker; Cargo.toml does LTO
@@ -24,7 +26,7 @@ optdepends=(
   'plasma-workspace: set as wallpaper'
   'dolphin: show in folder'
 )
-source=(quickpeek.desktop quickpeek-app.desktop quickpeek.svg)
+source=(howlpeek.desktop howlpeek-app.desktop howlpeek.svg)
 sha256sums=(SKIP SKIP SKIP)
 
 build() {
@@ -33,10 +35,10 @@ build() {
 }
 
 package() {
-  install -Dm755 "$srcdir/target/release/quickpeek" "$pkgdir/usr/bin/quickpeek"
-  install -Dm755 "$srcdir/target/release/quickpeek-window" "$pkgdir/usr/bin/quickpeek-window"
-  install -Dm755 "$srcdir/target/release/quickpeek-desktop" "$pkgdir/usr/bin/quickpeek-desktop"
-  install -Dm644 quickpeek.desktop "$pkgdir/usr/share/kio/servicemenus/quickpeek.desktop"
-  install -Dm644 quickpeek-app.desktop "$pkgdir/usr/share/applications/quickpeek.desktop"
-  install -Dm644 quickpeek.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/quickpeek.svg"
+  install -Dm755 "$srcdir/target/release/howlpeek" "$pkgdir/usr/bin/howlpeek"
+  install -Dm755 "$srcdir/target/release/howlpeek-window" "$pkgdir/usr/bin/howlpeek-window"
+  install -Dm755 "$srcdir/target/release/howlpeek-desktop" "$pkgdir/usr/bin/howlpeek-desktop"
+  install -Dm644 howlpeek.desktop "$pkgdir/usr/share/kio/servicemenus/howlpeek.desktop"
+  install -Dm644 howlpeek-app.desktop "$pkgdir/usr/share/applications/howlpeek.desktop"
+  install -Dm644 howlpeek.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/howlpeek.svg"
 }

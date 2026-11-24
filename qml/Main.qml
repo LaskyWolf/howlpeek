@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The QuickPeek window: the preview, previous/next arrows, and the file bar at the bottom.
+// The HowlPeek window: the preview, previous/next arrows, and the file bar at the bottom.
 import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
-import com.quickpeek
+import com.howlpeek
 
 ApplicationWindow {
     id: win
@@ -17,10 +17,10 @@ ApplicationWindow {
     height: Kirigami.Units.gridUnit * 26
     property bool sideOpen: false // the side panel; every new launch starts with it closed
 
-    // Whether you left the window maximized, in the [window] group of quickpeek.conf
+    // Whether you left the window maximized, in the [window] group of howlpeek.conf
     Settings {
         id: settings
-        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/quickpeek/quickpeek.conf"
+        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/howlpeek/howlpeek.conf"
         category: "window"
         property bool maximized
     }
@@ -113,7 +113,7 @@ ApplicationWindow {
         if (settings.maximized)
             showMaximized()
         showAndRaise()
-        // For tests: quickpeek-window FILE --snapshot=OUT.png saves the window and quits
+        // For tests: howlpeek-window FILE --snapshot=OUT.png saves the window and quits
         const snapshot = Qt.application.arguments.find(a => a.startsWith("--snapshot="))
         if (snapshot)
             snapshotTimer.file = snapshot.slice(11)
@@ -199,8 +199,8 @@ ApplicationWindow {
                 anchors.centerIn: parent
                 width: parent.width - Kirigami.Units.gridUnit * 4
                 visible: peek.path === ""
-                icon.name: "quickpeek"
-                text: "KDEQuickPeek is installed and working"
+                icon.name: "howlpeek"
+                text: "HowlPeek is installed and working"
                 explanation: "Select a file in Dolphin and press Space, or right-click it and choose Quick Preview."
             }
 

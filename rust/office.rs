@@ -495,7 +495,7 @@ fn morph_deck(path: &Path, slides: &[Slide], dst: &Path) -> io::Result<Vec<Page>
         .map(|c| (c.range(), String::new()))
         .collect();
     let new: String = (0..pages.len())
-        .map(|k| format!(r#"<Relationship Id="rIdPeek{k}" Target="slides/quickpeek{k}.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"/>"#))
+        .map(|k| format!(r#"<Relationship Id="rIdPeek{k}" Target="slides/howlpeek{k}.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"/>"#))
         .collect();
     edits.push((before_end(&rels_text, rels.root_element()), new));
     let rels_out = splice(&rels_text, edits);
@@ -503,14 +503,14 @@ fn morph_deck(path: &Path, slides: &[Slide], dst: &Path) -> io::Result<Vec<Page>
     let types_text = read_text(&mut zip, "[Content_Types].xml").ok_or_else(|| bad("content types"))?;
     let types = Document::parse(&types_text).map_err(|_| bad("content types"))?;
     let new: String = (0..pages.len())
-        .map(|k| format!(r#"<Override PartName="/ppt/slides/quickpeek{k}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>"#))
+        .map(|k| format!(r#"<Override PartName="/ppt/slides/howlpeek{k}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>"#))
         .collect();
     let types_out = splice(&types_text, vec![(before_end(&types_text, types.root_element()), new)]);
 
     let mut out = zip::ZipWriter::new(File::create(dst)?);
     let options = zip::write::SimpleFileOptions::default();
     for (k, (page, xml)) in pages.iter().zip(&parts).enumerate() {
-        out.start_file(format!("ppt/slides/quickpeek{k}.xml"), options)?;
+        out.start_file(format!("ppt/slides/howlpeek{k}.xml"), options)?;
         out.write_all(xml.as_bytes())?;
         if let Some(text) = read_text(&mut zip, &rels_name(&slides[page.0].part)) {
             let doc = Document::parse(&text).map_err(|_| bad("slide relationships"))?;
@@ -520,7 +520,7 @@ fn morph_deck(path: &Path, slides: &[Slide], dst: &Path) -> io::Result<Vec<Page>
                 .filter(|c| c.attribute("Type").is_some_and(|t| t.ends_with("/notesSlide") || t.ends_with("/comments")))
                 .map(|c| (c.range(), String::new()))
                 .collect();
-            out.start_file(format!("ppt/slides/_rels/quickpeek{k}.xml.rels"), options)?;
+            out.start_file(format!("ppt/slides/_rels/howlpeek{k}.xml.rels"), options)?;
             out.write_all(splice(&text, notes).as_bytes())?;
         }
     }

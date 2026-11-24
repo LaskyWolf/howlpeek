@@ -50,7 +50,7 @@ ColumnLayout {
     // Remembered: a reader who likes books opens every PDF as one
     Settings {
         id: settings
-        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/quickpeek/quickpeek.conf"
+        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/howlpeek/howlpeek.conf"
         category: "pdf"
         property bool book: false
     }

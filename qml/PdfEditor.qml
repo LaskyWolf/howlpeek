@@ -8,7 +8,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Pdf
 import QtQuick.Window
-import com.quickpeek
+import com.howlpeek
 
 FocusScope {
     id: editor

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Pictures for files Qt's image plugins can't decode: the preview the file carries inside,
-//! extracted once to ~/.cache/quickpeek, else the thumbnail Dolphin already made.
+//! extracted once to ~/.cache/howlpeek, else the thumbnail Dolphin already made.
 //! ImageView then shows them like any picture file, and the cache keeps revisits instant.
 
 use std::fs::File;
@@ -46,7 +46,7 @@ fn extracted(path: &Path) -> Option<PathBuf> {
     let meta = path.metadata().ok()?;
     let mtime = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_nanos();
     let key = format!("{:x}", md5::compute(format!("{}:{mtime}:{}", path.display(), meta.len())));
-    let cache = crate::browse::cache_home().join("quickpeek");
+    let cache = crate::browse::cache_home().join("howlpeek");
     let out = cache.join(format!("{key}.png"));
     if !out.exists() {
         let bytes = match suffix(path).as_str() {

@@ -1,6 +1,6 @@
 // Copyright (C) 2022 The Qt Company Ltd.
 // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
-// QtPdf's PdfMultiPageView (Qt 6.12), copied as Qt's docs suggest, with QuickPeek's changes:
+// QtPdf's PdfMultiPageView (Qt 6.12), copied as Qt's docs suggest, with HowlPeek's changes:
 // - pages come from image://pdfpage (cpp/helpers.cpp), which draws annotations; QtPdf's PdfPageImage leaves them out
 // - no horizontal scrollbar unless the pages are wider than the view
 // - clicks and keys never take the focus from the window: dragging the mouse selects text, the wheel scrolls

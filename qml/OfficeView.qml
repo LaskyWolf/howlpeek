@@ -3,7 +3,7 @@
 // Text documents read as pages in PdfView (select and search text); presentations show one slide at a time.
 import QtQuick
 import org.kde.kirigami as Kirigami
-import com.quickpeek
+import com.howlpeek
 
 Item {
     id: view

@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Service
 MimeType=all/allfiles;
-Actions=quickpeek;
+Actions=howlpeek;
 
-[Desktop Action quickpeek]
+[Desktop Action howlpeek]
 Name=Quick Preview
 Icon=view-preview
-Exec=quickpeek %f
+Exec=howlpeek %f

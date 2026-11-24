@@ -1,13 +1,13 @@
 # Rust port
 
-QuickPeek is Rust + QML (cxx-qt 0.10, Qt 6). Two binaries:
+HowlPeek is Rust + QML (cxx-qt 0.10, Qt 6). Two binaries:
 
-- `quickpeek` (`rust/main.rs`, package `launcher/`) hands the file to the running window without loading Qt, or starts the window.
-- `quickpeek-window` (`rust/window.rs`) is the window.
+- `howlpeek` (`rust/main.rs`, package `launcher/`) hands the file to the running window without loading Qt, or starts the window.
+- `howlpeek-window` (`rust/window.rs`) is the window.
 
 ## Layout
 
-- `quickpeek-window FILE --snapshot=OUT.png` saves the window after 1.5 s and quits (add `--side` to open the side panel): run it with `QT_QPA_PLATFORM=offscreen` to check a screen without opening a window.
+- `howlpeek-window FILE --snapshot=OUT.png` saves the window after 1.5 s and quits (add `--side` to open the side panel): run it with `QT_QPA_PLATFORM=offscreen` to check a screen without opening a window.
 
 - `rust/` Rust sources. `rust/app.rs` is the window's backend object; `rust/files.rs` lists folders in Dolphin's order.
 - `qml/` the screens. `Main.qml` is the window; each previewer is one `qml/<Kind>View.qml`.

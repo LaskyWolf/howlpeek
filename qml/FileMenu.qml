@@ -6,7 +6,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
-import com.quickpeek
+import com.howlpeek
 
 Menu {
     id: menu

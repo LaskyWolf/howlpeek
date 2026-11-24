@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "quickpeek/rust/helpers.cxx.h"
+#include "howlpeek/rust/helpers.cxx.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -40,7 +40,7 @@ void create_app(rust::Vec<rust::String> args)
     argc = int(strings.size());
     QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
     auto app = new QApplication(argc, argv.data());
-    app->setDesktopFileName(QStringLiteral("quickpeek"));
+    app->setDesktopFileName(QStringLiteral("howlpeek"));
     app->setQuitOnLastWindowClosed(false); // closing hides the window; it waits for the next file
 }
 

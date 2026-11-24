@@ -1,14 +1,14 @@
-# The `quickpeek` command: hands a file to the running window without loading Qt.
+# The `howlpeek` command: hands a file to the running window without loading Qt.
 [package]
-name = "quickpeek-launcher"
+name = "howlpeek-launcher"
 version = "1.0.1"
 edition = "2024"
 license = "GPL-3.0-or-later"
 
 [[bin]]
-name = "quickpeek"
+name = "howlpeek"
 path = "../rust/main.rs"
 
 [[bin]]
-name = "quickpeek-desktop"
+name = "howlpeek-desktop"
 path = "../rust/desktop_patch.rs"

@@ -3,7 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import com.quickpeek
+import com.howlpeek
 
 Control {
     id: view

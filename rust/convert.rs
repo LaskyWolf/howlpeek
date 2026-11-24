@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Slow conversions (Office → PDF, later 3D and Krita) cached in ~/.cache/quickpeek.
+//! Slow conversions (Office → PDF, later 3D and Krita) cached in ~/.cache/howlpeek.
 //! One runs at a time: starting a job, or dropping its `Job`, kills the one before, so flipping fast
 //! through files never piles up converters.
 
@@ -18,7 +18,7 @@ static CURRENT: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 
 pub fn cache_dir() -> PathBuf {
     let base = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache"));
-    base.join("quickpeek")
+    base.join("howlpeek")
 }
 
 fn home() -> PathBuf {
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn prune_keeps_the_newest_under_the_limit() {
-        let dir = std::env::temp_dir().join(format!("quickpeek-prune-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("howlpeek-prune-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("tmp")).unwrap();
         for (n, name) in ["old.pdf", "mid.pdf", "new.pdf", "job.part.pdf"].iter().enumerate() {
             std::fs::write(dir.join(name), [0u8; 100]).unwrap();

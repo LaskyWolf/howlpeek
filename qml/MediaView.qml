@@ -6,7 +6,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtMultimedia
-import com.quickpeek
+import com.howlpeek
 
 ColumnLayout {
     id: view
@@ -29,10 +29,10 @@ ColumnLayout {
 
     SystemPalette { id: colors }
 
-    // Saved in ~/.config/quickpeek/quickpeek.conf, so the volume carries over
+    // Saved in ~/.config/howlpeek/howlpeek.conf, so the volume carries over
     Settings {
         id: settings
-        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/quickpeek/quickpeek.conf"
+        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/howlpeek/howlpeek.conf"
         property real volume: 1.0
     }
 

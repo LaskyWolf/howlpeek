@@ -701,6 +701,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "howlpeek"
+version = "1.0.1"
+dependencies = [
+ "calamine",
+ "csv",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "flate2",
+ "kamadak-exif",
+ "lopdf",
+ "md5",
+ "memchr",
+ "memmap2",
+ "ort",
+ "png",
+ "roxmltree",
+ "rusqlite",
+ "ruzstd",
+ "serde_json",
+ "syntect",
+ "ureq",
+ "zip",
+]
+
+[[package]]
+name = "howlpeek-launcher"
+version = "1.0.1"
+
+[[package]]
 name = "http"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1128,37 +1159,6 @@ dependencies = [
  "encoding_rs",
  "memchr",
 ]
-
-[[package]]
-name = "quickpeek"
-version = "1.0.1"
-dependencies = [
- "calamine",
- "csv",
- "cxx",
- "cxx-qt",
- "cxx-qt-build",
- "cxx-qt-lib",
- "flate2",
- "kamadak-exif",
- "lopdf",
- "md5",
- "memchr",
- "memmap2",
- "ort",
- "png",
- "roxmltree",
- "rusqlite",
- "ruzstd",
- "serde_json",
- "syntect",
- "ureq",
- "zip",
-]
-
-[[package]]
-name = "quickpeek-launcher"
-version = "1.0.1"
 
 [[package]]
 name = "quote"

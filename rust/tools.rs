@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn names_never_overwrite() {
-        let dir = std::env::temp_dir().join(format!("quickpeek-free-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("howlpeek-free-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(free_path(&dir, "a", ".png"), dir.join("a.png"));
         std::fs::write(dir.join("a.png"), "").unwrap();

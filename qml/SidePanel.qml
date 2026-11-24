@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The side panel (key I): the file's name and type, everything QuickPeek knows about it, then its tools.
+// The side panel (key I): the file's name and type, everything HowlPeek knows about it, then its tools.
 // Main.qml sets `path` only while the panel is open, so browsing with it closed reads nothing.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import com.quickpeek
+import com.howlpeek
 
 Pane {
     id: panel

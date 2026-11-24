@@ -219,9 +219,9 @@ fn url(path: &Path) -> QUrl {
 /// Accepts other launches on the same socket the launcher in main.rs writes to.
 fn serve(thread: cxx_qt::CxxQtThread<Peek>) {
     let socket = crate::socket::path();
-    let _ = std::fs::remove_file(&socket); // left behind by a crashed quickpeek
+    let _ = std::fs::remove_file(&socket); // left behind by a crashed howlpeek
     let Ok(listener) = UnixListener::bind(&socket) else {
-        eprintln!("quickpeek: cannot listen on {}", socket.display());
+        eprintln!("howlpeek: cannot listen on {}", socket.display());
         return;
     };
     for mut stream in listener.incoming().flatten() {

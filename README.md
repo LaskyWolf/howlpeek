@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/banner.svg" width="100%" alt="QuickPeek: press Space in Dolphin, see inside any file" />
+<img src=".github/assets/banner.svg" width="100%" alt="HowlPeek: press Space in Dolphin, see inside any file" />
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-cxx--qt-DEA584?logo=rust&logoColor=white)](Cargo.toml)
@@ -56,15 +56,15 @@ Right-click in the preview for the file menu: Open With, Show in Folder, Set as 
 On Arch, Fedora, Ubuntu 26.04 or newer, openSUSE Tumbleweed and distributions based on them (Qt 6.10 or newer; Debian 13 has Qt 6.8 and is not supported):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LaskyWolf/quickpeek/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/LaskyWolf/howlpeek/main/install.sh | bash
 ```
 
-The script installs Rust, a C++ compiler and the Qt and KDE packages it needs with your package manager (it asks for your password through `sudo`). It then builds KDEQuickPeek from source against your distribution's Qt and puts it in `~/.local`. It needs Qt 6.10 or newer. If your distribution's Rust is older than 1.92, it offers to install rustup into your home folder.
+The script installs Rust, a C++ compiler and the Qt and KDE packages it needs with your package manager (it asks for your password through `sudo`). It then builds HowlPeek from source against your distribution's Qt and puts it in `~/.local`. It needs Qt 6.10 or newer. If your distribution's Rust is older than 1.92, it offers to install rustup into your home folder.
 
 The first build takes a few minutes. Run the same command again to update: it builds the latest version. To uninstall:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LaskyWolf/quickpeek/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/LaskyWolf/howlpeek/main/install.sh | bash -s -- --uninstall
 ```
 
 On Arch or CachyOS you can build a package instead, from a clone of this repository:
@@ -73,20 +73,20 @@ On Arch or CachyOS you can build a package instead, from a clone of this reposit
 makepkg -si
 ```
 
-Both ways install `quickpeek`, `quickpeek-window`, `quickpeek-desktop`, the "Quick Preview" entry in Dolphin's right-click menu and a "KDEQuickPeek" entry in the application menu. The menu entry only opens a short window that says it works: previews start from Dolphin.
+Both ways install `howlpeek`, `howlpeek-window`, `howlpeek-desktop`, the "Quick Preview" entry in Dolphin's right-click menu and a "HowlPeek" entry in the application menu. The menu entry only opens a short window that says it works: previews start from Dolphin.
 
 Some previews use other programs when they are installed: ffmpeg (video and audio), poppler (PDF details), 7zip (more archive formats), assimp and blender (3D models), krita, onlyoffice (Office files and presentations). See `optdepends` in `PKGBUILD` for the full list.
 
-To make Space open quickpeek on desktop icons and in Folder View widgets:
+To make Space open howlpeek on desktop icons and in Folder View widgets:
 
 ```bash
-quickpeek-desktop install
+howlpeek-desktop install
 systemctl --user restart plasma-plasmashell
 ```
 
-Run `quickpeek-desktop install` again after every Plasma update.
+Run `howlpeek-desktop install` again after every Plasma update.
 
-AI models download on first use into `~/.local/share/quickpeek/models`.
+AI models download on first use into `~/.local/share/howlpeek/models`.
 
 ## Tech stack
 
@@ -97,14 +97,14 @@ AI models download on first use into `~/.local/share/quickpeek/models`.
 ## Project structure
 
 ```
-rust/                 the app: `main.rs` is the `quickpeek` launcher, `window.rs` the window
+rust/                 the app: `main.rs` is the `howlpeek` launcher, `window.rs` the window
 qml/                  the screens, one file per previewer
 cpp/                  small C++ helpers for Qt APIs
-launcher/             Cargo package of the `quickpeek` launcher
-rust/desktop_patch.rs `quickpeek-desktop`: Space on Plasma desktop icons
-quickpeek.desktop     Dolphin right-click entry
-quickpeek-app.desktop application menu entry
-quickpeek.svg         icon
+launcher/             Cargo package of the `howlpeek` launcher
+rust/desktop_patch.rs `howlpeek-desktop`: Space on Plasma desktop icons
+howlpeek.desktop     Dolphin right-click entry
+howlpeek-app.desktop application menu entry
+howlpeek.svg         icon
 install.sh            curl installer
 PKGBUILD              Arch package
 docs/                 notes
