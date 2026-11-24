@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The side panel (key I): the file's name and type, everything HowlPeek knows about it, then its tools.
+// While a picture or a PDF is edited it holds the editor's tools instead.
 // Main.qml sets `path` only while the panel is open, so browsing with it closed reads nothing.
 import QtQuick
 import QtQuick.Controls
@@ -13,6 +14,7 @@ Pane {
     property url source // the shown file, for the picture thumbnail
     property string icon
     property bool picture // draw a thumbnail instead of the type icon
+    property Component tools // an editor's tools (EditPanel.qml), shown in place of the details while it edits
     leftPadding: 10
     rightPadding: 10
     bottomPadding: 10
@@ -47,8 +49,15 @@ Pane {
         color: Qt.alpha(Kirigami.Theme.textColor, 0.35)
     }
 
+    Loader {
+        anchors.fill: parent
+        active: panel.tools !== null
+        sourceComponent: panel.tools
+    }
+
     ScrollView {
         id: scroll
+        visible: panel.tools === null
         anchors.fill: parent
         contentWidth: availableWidth // long values wrap instead of scrolling sideways
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff

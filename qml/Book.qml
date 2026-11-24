@@ -232,7 +232,7 @@ Item {
             // not blank paper waiting for the renderer.
             cache: true
             // Waits for the size too: asked before it, the renderer would draw a picture nobody uses
-            source: slot.page >= 0 && sourceSize.width > 0 ? book.pageSource(slot.page) : ""
+            source: slot.page >= 0 && density > 0 ? book.pageSource(slot.page) : ""
             // picture pixels per page unit, capped at 16 Mpx a page like the reader
             readonly property real wanted: Math.min(book.scale * Screen.devicePixelRatio, book.maxDensity,
                                                      Math.sqrt(16e6 / Math.max(1, slot.points.width * slot.points.height)))

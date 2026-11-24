@@ -73,7 +73,7 @@ ListView {
             Component.onCompleted: density = wanted
             Timer { id: settle; interval: 250; onTriggered: if (parent.wanted > parent.density * 1.1 || parent.wanted < parent.density / 2) parent.density = parent.wanted }
             sourceSize: Qt.size(Math.round(slot.size.width * density), Math.round(slot.size.height * density))
-            source: sourceSize.width > 0 ? strip.pageSource(slot.index) : ""
+            source: density > 0 ? strip.pageSource(slot.index) : ""
             // A page still decoding shows as faint paper, so the strip never flashes the window behind
             Rectangle {
                 anchors.fill: parent

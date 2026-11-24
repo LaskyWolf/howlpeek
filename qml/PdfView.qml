@@ -14,6 +14,7 @@ ColumnLayout {
     property string fit: "width" // "width", "page", or "" once you zoom by hand
     readonly property var found: reader.searchModel
     property bool editing
+    readonly property Component panelTools: editing ? editor.item?.panelTools ?? null : null // the editor's tools, for the side panel
     // "pages", "book" or "strip": how the pages are laid out; the editor always shows pages
     readonly property string layout: editing ? "pages" : settings.strip ? "strip" : settings.book ? "book" : "pages"
     readonly property Item shown: ({ pages: reader, book: book, strip: strip })[layout]
@@ -77,7 +78,14 @@ ColumnLayout {
         Qt.callLater(() => view.shown.goToPage(page)) // once the other one is laid out
     }
 
-    PdfDocument { id: doc; onStatusChanged: view.refit() }
+    PdfDocument {
+        id: doc
+        onStatusChanged: {
+            view.refit()
+            if (doc.status === PdfDocument.Ready && Qt.application.arguments.includes("--edit"))
+                Qt.callLater(view.setEditing, true) // for tests: snapshot the editor
+        }
+    }
 
     function refit() {
         if (doc.status !== PdfDocument.Ready || reader.width <= 0)

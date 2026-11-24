@@ -16,6 +16,9 @@ ApplicationWindow {
     width: Kirigami.Units.gridUnit * 36
     height: Kirigami.Units.gridUnit * 26
     property bool sideOpen: false // the side panel; every new launch starts with it closed
+    // While a picture or a PDF is edited the panel holds the editor's tools, open whatever `sideOpen` says
+    readonly property Component editTools: preview.item?.panelTools ?? null
+    readonly property bool sideShown: sideOpen || editTools !== null
     property bool reading // a folder's pictures shown as a comic instead of as icons
 
     // Whether you left the window maximized, in the [window] group of howlpeek.conf
@@ -187,7 +190,7 @@ ApplicationWindow {
             id: previewArea
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.rightMargin: win.sideOpen ? sidePanel.width : 0
+            Layout.rightMargin: win.sideShown ? sidePanel.width : 0
             clip: true
 
             Loader {
@@ -271,12 +274,13 @@ ApplicationWindow {
     SidePanel {
         id: sidePanel
         parent: frame
-        visible: win.sideOpen
+        visible: win.sideShown
+        tools: win.editTools
         anchors.right: parent.right
         width: 330
         height: previewArea.height
         z: 2 // over the right-click area
-        topPadding: tray.height + 12 // below the panel button
+        topPadding: tray.visible ? tray.height + 12 : 12 // below the panel button
         source: peek.source
         icon: peek.icon
         picture: peek.kind === "image"
@@ -289,7 +293,7 @@ ApplicationWindow {
     Rectangle {
         id: tray
         parent: frame
-        visible: peek.path !== "" // no file, no details
+        visible: peek.path !== "" && !win.editTools // no file, no details; while editing, the panel stays
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 6

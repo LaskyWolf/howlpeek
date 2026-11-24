@@ -13,6 +13,7 @@ ColumnLayout {
     property url source
     property int revision // goes up when the editor saved over the file: the picture is read again
     property bool editing
+    readonly property Component panelTools: editing ? editor.item?.panelTools ?? null : null // the editor's tools, for the side panel
     readonly property string status: editing ? editor.item?.status ?? "" : "" // for the window's info line
     // Why the picture can't be shown ("" when it can): the window says it in place of the preview
     readonly property string failure: image.status === Image.Error ? "The picture is damaged or in a format that can't be read." : ""
