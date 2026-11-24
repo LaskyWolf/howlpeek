@@ -46,7 +46,7 @@ Pane {
         y: -panel.topPadding
         width: 1
         height: parent.height + panel.topPadding + panel.bottomPadding
-        color: Qt.alpha(Kirigami.Theme.textColor, 0.35)
+        color: Qt.alpha(Kirigami.Theme.textColor, 0.12)
     }
 
     Loader {
