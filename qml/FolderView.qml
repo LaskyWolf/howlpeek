@@ -16,21 +16,30 @@ ColumnLayout {
 
     readonly property var items: JSON.parse(folder.items || "[]")
     readonly property bool pictures: items.some(item => /\.(jpe?g|png|webp|gif|avif|bmp|jxl)$/i.test(item.n))
-    property Component railTools: Component {
-        ColumnLayout {
-            RailButton { visible: view.pictures; name: "view-pages-facing"; tip: "Read the pictures as a comic: a book or a Webtoon strip"; onClicked: view.read() }
-        }
-    }
 
     Folder { id: folder }
     onPathChanged: folder.load(path)
     Component.onCompleted: folder.load(path)
 
-    Label {
+    RowLayout {
         Layout.fillWidth: true
-        Layout.margins: 8
-        text: folder.summary
-        elide: Text.ElideRight
+        Layout.margins: 4
+        Layout.leftMargin: 8
+        Layout.rightMargin: 52 // room for the floating side-panel button
+        Label {
+            Layout.fillWidth: true
+            text: folder.summary
+            elide: Text.ElideRight
+        }
+        ToolButton {
+            visible: view.pictures
+            icon.name: "view-pages-facing"
+            text: "Read"
+            focusPolicy: Qt.NoFocus
+            ToolTip.visible: hovered
+            ToolTip.text: "Read the pictures as a comic: a book or a Webtoon strip"
+            onClicked: view.read()
+        }
     }
 
     GridView {

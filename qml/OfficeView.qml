@@ -13,11 +13,6 @@ Item {
 
     Office { id: office }
 
-    // The window's rail, header and corner show the inner view's tools
-    readonly property Component railTools: pages.item?.railTools ?? null
-    readonly property Component headerTools: pages.item?.headerTools ?? null
-    readonly property Component cornerTools: pages.item?.cornerTools ?? null
-
     function stepVertical(delta) { return pages.item?.stepVertical?.(delta) ?? false }
     function copySelection() { return pages.item?.copySelection?.() ?? false }
 

@@ -60,45 +60,41 @@ ColumnLayout {
     Shortcut { sequence: "Home"; onActivated: view.recenter() }
     Shortcut { sequence: "P"; enabled: view.timelines.length > 0; onActivated: view.play(!view.playing) }
 
-    // For the window: the view modes in the rail, the model's numbers and its animations in the header
-    property int animationIndex
-    property Component railTools: Component {
-        ColumnLayout {
-            spacing: 4
-            RailButton { name: "zoom-fit-best"; tip: "Recenter: back to the starting view (Home)"; onClicked: view.recenter() }
-            RailButton { name: "transform-move"; tip: "Fly: walk inside the model"; checked: view.flying; onClicked: view.flying = !view.flying }
-            RailButton { name: "object-rotate-right"; tip: "Spin: turn the model slowly"; checked: view.spin; onClicked: view.spin = !view.spin }
-            RailSeparator {}
-            RailButton { name: "draw-polyline"; tip: "Wireframe: show the triangles"; checked: view.wireframe; onClicked: view.wireframe = !view.wireframe }
-            RailButton { name: "view-grid"; tip: "Floor grid"; checked: view.grid; onClicked: view.grid = !view.grid }
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.rightMargin: 52 // room for the floating side-panel button
+        Layout.margins: 4
+        Layout.leftMargin: 12
+        spacing: 2
+
+        Label {
+            Layout.fillWidth: true
+            text: backend.stats
+            elide: Text.ElideRight
+            enabled: false // dimmed: information, not a control
         }
-    }
-    property Component headerTools: Component {
-        RowLayout {
-            spacing: 4
-            Label {
-                Layout.fillWidth: true
-                text: backend.stats
-                elide: Text.ElideRight
-                enabled: false // dimmed: information, not a control
-            }
-            ComboBox {
-                visible: view.animations.length > 1
-                model: view.animations
-                currentIndex: view.animationIndex
-                focusPolicy: Qt.NoFocus
-                ToolTip.visible: hovered
-                ToolTip.text: "Animation"
-                onActivated: index => { view.animationIndex = index; view.play(true) }
-            }
-            Tool {
-                visible: view.timelines.length > 0
-                name: view.playing ? "media-playback-pause" : "media-playback-start"
-                label: view.playing ? "Pause" : "Play"
-                tip: (view.playing ? "Pause" : "Play") + " the animation (P)"
-                onClicked: view.play(!view.playing)
-            }
+        ComboBox {
+            visible: view.animations.length > 1
+            model: view.animations
+            focusPolicy: Qt.NoFocus
+            ToolTip.visible: hovered
+            ToolTip.text: "Animation"
+            onActivated: index => { animationIndex = index; view.play(true) }
+            property int animationIndex: 0
+            id: animationBox
         }
+        Tool {
+            visible: view.timelines.length > 0
+            name: view.playing ? "media-playback-pause" : "media-playback-start"
+            label: view.playing ? "Pause" : "Play"
+            tip: (view.playing ? "Pause" : "Play") + " the animation (P)"
+            onClicked: view.play(!view.playing)
+        }
+        Tool { name: "zoom-fit-best"; label: "Recenter"; tip: "Back to the starting view (Home)"; onClicked: view.recenter() }
+        Tool { name: "transform-move"; label: "Fly"; tip: "Walk inside the model"; checked: view.flying; onClicked: view.flying = !view.flying }
+        Tool { name: "draw-polyline"; label: "Wireframe"; tip: "Show the triangles"; checked: view.wireframe; onClicked: view.wireframe = !view.wireframe }
+        Tool { name: "object-rotate-right"; label: "Spin"; tip: "Turn the model slowly"; checked: view.spin; onClicked: view.spin = !view.spin }
+        Tool { name: "view-grid"; label: "Grid"; tip: "Floor grid"; checked: view.grid; onClicked: view.grid = !view.grid }
     }
 
     Item {
@@ -292,14 +288,14 @@ ColumnLayout {
         walk(scene.item)
         timelines = found
         animations = found.map((t, i) => t.objectName || "Animation " + (i + 1))
-        view.animationIndex = 0
+        animationBox.animationIndex = 0
         play(true)
     }
 
     function play(on) {
         playing = on
         timelines.forEach((t, i) => {
-            const mine = i === view.animationIndex
+            const mine = i === animationBox.animationIndex
             t.enabled = mine
             t.animations[0].running = mine
             t.animations[0].paused = mine && !on

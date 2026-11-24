@@ -13,8 +13,7 @@ Pane {
     property url source // the shown file, for the picture thumbnail
     property string icon
     property bool picture // draw a thumbnail instead of the type icon
-    leftPadding: 14
-    topPadding: 10
+    leftPadding: 10
     rightPadding: 10
     bottomPadding: 10
 
@@ -39,6 +38,14 @@ Pane {
 
     // Right-clicks here are not for the file menu behind the panel
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton }
+
+    Rectangle { // the line between the preview and the panel: the text color, faded, so it shows in light and dark themes
+        x: -panel.leftPadding
+        y: -panel.topPadding
+        width: 1
+        height: parent.height + panel.topPadding + panel.bottomPadding
+        color: Qt.alpha(Kirigami.Theme.textColor, 0.35)
+    }
 
     ScrollView {
         id: scroll

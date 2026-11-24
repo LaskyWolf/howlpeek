@@ -77,14 +77,14 @@ ColumnLayout {
     Shortcut { sequence: "Ctrl+R"; enabled: !view.editing; onActivated: view.turn += 90 }
     Shortcut { sequence: "1"; enabled: !view.editing; onActivated: flick.zoom = 1 }
     Shortcut { sequence: "0"; enabled: !view.editing; onActivated: flick.zoom = 0 }
-    Shortcut { sequence: "S"; enabled: !view.editing && image.frameCount <= 1; onActivated: view.toggle("subject") }
+    Shortcut { sequence: "S"; enabled: !view.editing && subjectButton.enabled; onActivated: view.toggle("subject") }
     Shortcut { sequence: "T"; enabled: !view.editing; onActivated: view.toggle("text") }
-    Shortcut { sequences: [StandardKey.Undo]; enabled: !view.editing && view.mode === "subject"; onActivated: tools.pick(0, 0, "undo", view.reach) }
+    Shortcut { sequences: [StandardKey.Undo]; enabled: !view.editing && view.mode === "subject"; onActivated: tools.pick(0, 0, "undo", reach.value) }
 
     Shortcut { sequence: "E"; enabled: !view.editing && view.editable; onActivated: view.setEditing(true) }
 
-    onEditableChanged: if (editable && Qt.application.arguments.includes("--edit")) setEditing(true) // for tests: snapshot the editor
     readonly property bool editable: image.status === Image.Ready && image.frameCount <= 1 && view.path !== ""
+    onEditableChanged: if (editable && Qt.application.arguments.includes("--edit")) setEditing(true) // for tests: snapshot the editor
     /// Swaps the viewer for the editor. False while it asks about unsaved edits; `then` runs once you chose
     /// Save or Discard.
     function setEditing(on, then) {
@@ -99,99 +99,6 @@ ColumnLayout {
         return true
     }
 
-    // For the window: the modes in the rail, what the active mode offers in the header, zoom in the corner
-    property int reach // the subject's "select less ⟷ more", -8..8
-    property Component railTools: editing ? editor.item?.railTools ?? null : viewerRail
-    Component {
-        id: viewerRail
-        ColumnLayout {
-            spacing: 4
-            RailButton {
-                name: "tools-wizard"
-                tip: view.ai ? "Subject: click what to keep (S)" : "Subject: install onnxruntime-cpu to pick subjects"
-                checked: view.mode === "subject"
-                enabled: image.frameCount <= 1 // an animation's frames move under the mask
-                onClicked: view.toggle("subject")
-            }
-            RailButton {
-                name: "edit-select-text"
-                tip: view.ai ? "Text: find the text in this image, then click it to copy (T)" : "Text: install onnxruntime-cpu to find text"
-                checked: view.mode === "text"
-                onClicked: view.toggle("text")
-            }
-            RailSeparator {}
-            RailButton { name: "object-rotate-left"; tip: "Turn left (Ctrl+L)"; onClicked: view.turn -= 90 }
-            RailButton { name: "object-rotate-right"; tip: "Turn right (Ctrl+R)"; onClicked: view.turn += 90 }
-            RailSeparator {}
-            RailButton {
-                name: "document-edit"
-                tip: view.editable ? "Edit: crop, straighten, resize, colors, red eye, annotate (E)" : "Edit: not for animations"
-                enabled: view.editable
-                onClicked: view.setEditing(true)
-            }
-        }
-    }
-    property Component headerTools: editing ? editor.item?.headerTools ?? null : viewerHeader
-    Component {
-        id: viewerHeader
-        RowLayout {
-            spacing: 4
-            Label {
-                Layout.fillWidth: true
-                text: tools.status
-                elide: Text.ElideRight
-                enabled: false // dimmed: a status, not a control
-            }
-            Label { text: "Less"; enabled: false; visible: view.picked }
-            Slider {
-                visible: view.picked
-                from: -8
-                to: 8
-                stepSize: 1
-                value: view.reach
-                implicitWidth: 110
-                focusPolicy: Qt.NoFocus
-                ToolTip.visible: hovered
-                ToolTip.text: "Select less ⟷ more"
-                onMoved: { view.reach = value; refit.restart() }
-                Timer { id: refit; interval: 60; onTriggered: tools.pick(0, 0, "reach", view.reach) } // slider moves come fast: redo the mask once
-            }
-            Label { text: "More"; enabled: false; visible: view.picked }
-            Tool { name: "edit-copy"; label: "Copy"; tip: "Copy the subject (Ctrl+C)"; visible: view.picked; onClicked: tools.copySubject() }
-            Tool { name: "document-save"; label: "Save"; tip: "Save the subject as a PNG next to the picture"; visible: view.picked && view.path !== ""; onClicked: tools.saveSubject(view.path) }
-            Tool {
-                name: "edit-copy"
-                label: "Copy all"
-                tip: "Copy all the text found"
-                visible: view.mode === "text" && view.lines.length > 0
-                onClicked: {
-                    const blocks = [...new Set(view.lines.map(l => l.block))]
-                    tools.copyText(blocks.map(view.blockText).join("\n\n"))
-                    tools.status = "Text copied"
-                }
-            }
-        }
-    }
-    // Zoom as one block: [ − | 100% | + ]. The percentage switches between fitting the window and actual size.
-    property Component cornerTools: editing ? null : viewerCorner
-    Component {
-        id: viewerCorner
-        RowLayout {
-            spacing: 0
-            Tool { name: "list-remove"; tip: "Zoom out (-)"; onClicked: flick.zoomAt(1 / 1.25, flick.width / 2, flick.height / 2) }
-            ToolButton {
-                implicitWidth: 58 // room for "3200%": the block keeps its size while you zoom
-                text: Math.round(flick.scale * 100) + "%"
-                font.features: { "tnum": 1 } // digits of equal width: the number doesn't wobble
-                focusPolicy: Qt.NoFocus
-                ToolTip.visible: hovered
-                ToolTip.text: flick.zoom === 0 ? "Actual size (1)" : "Fit window (0)"
-                onClicked: flick.zoom = flick.zoom === 0 ? 1 : 0
-            }
-            Tool { name: "list-add"; tip: "Zoom in (+)"; onClicked: flick.zoomAt(1.25, flick.width / 2, flick.height / 2) }
-        }
-    }
-
     Loader {
         id: editor
         Layout.fillWidth: true
@@ -204,6 +111,112 @@ ColumnLayout {
             onDone: view.setEditing(false)
             onSaved: target => { if (target === view.path) view.revision++ }
         }
+    }
+
+    RowLayout {
+        visible: !view.editing
+        Layout.fillWidth: true
+        Layout.rightMargin: 52 // room for the floating side-panel button
+        Layout.margins: 4
+        Layout.leftMargin: 12
+        spacing: 2
+
+        Label {
+            Layout.fillWidth: true
+            text: tools.status
+            elide: Text.ElideRight
+            clip: true
+            enabled: false // dimmed: a status, not a control
+        }
+        Label { text: "Less"; enabled: false; visible: view.picked }
+        Slider {
+            id: reach
+            visible: view.picked
+            from: -8
+            to: 8
+            stepSize: 1
+            implicitWidth: 110
+            focusPolicy: Qt.NoFocus
+            ToolTip.visible: hovered
+            ToolTip.text: "Select less ⟷ more"
+            onMoved: refit.restart()
+            Timer { id: refit; interval: 60; onTriggered: tools.pick(0, 0, "reach", reach.value) } // slider moves come fast: redo the mask once
+        }
+        Label { text: "More"; enabled: false; visible: view.picked }
+        Tool { name: "edit-copy"; label: "Copy"; tip: "Copy the subject (Ctrl+C)"; visible: view.picked; onClicked: tools.copySubject() }
+        Tool { name: "document-save"; label: "Save"; tip: "Save the subject as a PNG next to the picture"; visible: view.picked && view.path !== ""; onClicked: tools.saveSubject(view.path) }
+        Tool {
+            name: "edit-copy"
+            label: "Copy all"
+            tip: "Copy all the text found"
+            visible: view.mode === "text" && view.lines.length > 0
+            onClicked: {
+                const blocks = [...new Set(view.lines.map(l => l.block))]
+                tools.copyText(blocks.map(view.blockText).join("\n\n"))
+                tools.status = "Text copied"
+            }
+        }
+        Tool {
+            id: subjectButton
+            name: "tools-wizard"
+            label: "Subject"
+            tip: view.ai ? "Pick a subject: click what to keep (S)" : "Install onnxruntime-cpu to pick subjects"
+            checked: view.mode === "subject"
+            enabled: image.frameCount <= 1 // an animation's frames move under the mask
+            onClicked: view.toggle("subject")
+        }
+        Tool {
+            name: "edit-select-text"
+            label: "Text"
+            tip: view.ai ? "Find text in this image, then click it to copy (T)" : "Install onnxruntime-cpu to find text"
+            checked: view.mode === "text"
+            onClicked: view.toggle("text")
+        }
+        Item { implicitWidth: 6 } // a gap between the AI tools and the view controls
+        Tool { name: "object-rotate-left"; tip: "Turn left (Ctrl+L)"; onClicked: view.turn -= 90 }
+        Tool { name: "object-rotate-right"; tip: "Turn right (Ctrl+R)"; onClicked: view.turn += 90 }
+        Tool {
+            name: "document-edit"
+            label: "Edit"
+            tip: view.editable ? "Crop, straighten, resize, colors, red eye, annotate (E)" : "Animations can't be edited"
+            enabled: view.editable
+            onClicked: view.setEditing(true)
+        }
+
+        // Zoom as one block: [ − | 100% | + ]. The percentage switches between fitting the window and actual size.
+        Rectangle {
+            implicitWidth: zoomRow.implicitWidth + 2
+            implicitHeight: zoomRow.implicitHeight + 2
+            radius: 5
+            color: "transparent"
+            border.color: Qt.alpha(palette.windowText, 0.2)
+            RowLayout {
+                id: zoomRow
+                anchors.centerIn: parent
+                spacing: 0
+                Tool { name: "list-remove"; tip: "Zoom out (-)"; onClicked: flick.zoomAt(1 / 1.25, flick.width / 2, flick.height / 2) }
+                Divider {}
+                ToolButton {
+                    implicitWidth: 58 // room for "3200%": the block keeps its size while you zoom
+                    text: Math.round(flick.scale * 100) + "%"
+                    font.features: { "tnum": 1 } // digits of equal width: the number doesn't wobble
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.text: flick.zoom === 0 ? "Actual size (1)" : "Fit window (0)"
+                    onClicked: flick.zoom = flick.zoom === 0 ? 1 : 0
+                }
+                Divider {}
+                Tool { name: "list-add"; tip: "Zoom in (+)"; onClicked: flick.zoomAt(1.25, flick.width / 2, flick.height / 2) }
+            }
+        }
+    }
+
+    component Divider: Rectangle {
+        implicitWidth: 1
+        Layout.fillHeight: true
+        Layout.topMargin: 6
+        Layout.bottomMargin: 6
+        color: Qt.alpha(palette.windowText, 0.2)
     }
 
     Flickable {
@@ -327,7 +340,7 @@ ColumnLayout {
     /// A click on the picture, in picture pixels
     function clicked(x, y, modifiers) {
         if (mode === "subject") {
-            tools.pick(x, y, modifiers & Qt.ShiftModifier ? "add" : modifiers & Qt.ControlModifier ? "remove" : "new", view.reach)
+            tools.pick(x, y, modifiers & Qt.ShiftModifier ? "add" : modifiers & Qt.ControlModifier ? "remove" : "new", reach.value)
         } else if (mode === "text") {
             const line = lines.find(l => x >= l.x && x < l.x + l.w && y >= l.y && y < l.y + l.h)
             block = line ? line.block : -1 // a click beside the text closes it

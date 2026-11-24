@@ -3,8 +3,6 @@
 // red eye, plus brightness / contrast / saturation / gamma and annotations (pen, line, arrow, rectangle,
 // ellipse, text, numbered markers, blur). Every edit is kept in memory with undo and redo (rust/edit.rs);
 // Save writes the picture, Save as a copy. Leaving with unsaved edits asks first.
-// The window shows the rail (instant actions and modes), the header (the mode's options, then undo, redo,
-// save and done) from `railTools` and `headerTools`, like every view.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -128,49 +126,65 @@ FocusScope {
         event.accepted = true
     }
 
-    // ---------------------------------------------------------------- the window's rail and header
+    // ---------------------------------------------------------------- the toolbars
+    // On top, like the viewer's: the size on the left, then the edits, undo, redo, save and Done. Under it,
+    // while a mode is on, the mode's options with Apply and Cancel.
 
-    property Component railTools: Component {
-        ColumnLayout {
-            spacing: 4
-            RailButton { name: "object-rotate-left"; tip: "Turn left"; onClicked: { editor.cancel(); edit.rotate(-1) } }
-            RailButton { name: "object-rotate-right"; tip: "Turn right"; onClicked: { editor.cancel(); edit.rotate(1) } }
-            RailButton { name: "object-flip-horizontal"; tip: "Mirror: left becomes right"; onClicked: { editor.cancel(); edit.mirror() } }
-            RailButton { name: "object-flip-vertical"; tip: "Flip: top becomes bottom"; onClicked: { editor.cancel(); edit.flip() } }
-            RailSeparator {}
-            RailButton { name: "transform-crop"; tip: "Crop"; checked: editor.mode === "crop"; onClicked: editor.setMode("crop") }
-            RailButton { name: "rotation-allowed"; tip: "Straighten: level a tilted horizon"; checked: editor.mode === "straighten"; onClicked: editor.setMode("straighten") }
-            RailButton { name: "transform-scale"; tip: "Resize"; checked: editor.mode === "resize"; onClicked: editor.setMode("resize") }
-            RailButton { name: "color-management"; tip: "Adjust: brightness, contrast, saturation, gamma"; checked: editor.mode === "adjust"; onClicked: editor.setMode("adjust") }
-            RailButton { name: "redeyes"; tip: "Red eye: drag over each eye"; checked: editor.mode === "redeye"; onClicked: editor.setMode("redeye") }
-            RailButton { name: "draw-freehand"; tip: "Annotate: arrows, shapes, text, numbers, blur"; checked: editor.mode === "annotate"; onClicked: editor.setMode("annotate") }
-        }
-    }
+    ColumnLayout {
+        id: bars
+        anchors.left: parent.left
+        anchors.right: parent.right
+        spacing: 0
 
-    property Component headerTools: Component {
         RowLayout {
-            spacing: 4
-            Loader {
+            Layout.fillWidth: true
+            Layout.rightMargin: 52 // room for the floating side-panel button
+            Layout.margins: 4
+            Layout.leftMargin: 12
+            spacing: 2
+
+            Label {
                 Layout.fillWidth: true
-                Layout.minimumWidth: item?.implicitWidth ?? 0 // the mode's options never slide under the buttons
-                sourceComponent: ({ crop: cropOptions, straighten: straightenOptions, resize: resizeOptions, adjust: adjustOptions,
-                                    redeye: redeyeOptions, annotate: annotateOptions })[editor.mode] ?? sizeLabel
+                text: editor.status || `${edit.width} × ${edit.height} px` + (edit.dirty ? "  ·  edited" : "")
+                elide: Text.ElideRight
+                enabled: false // dimmed: information, not a control
             }
-            Tool { visible: editor.mode !== "" && editor.mode !== "redeye"; name: "dialog-ok-apply"; label: "Apply"; tip: "Apply (Enter)"; onClicked: editor.apply() }
-            Tool { visible: editor.mode !== ""; name: "dialog-cancel"; tip: "Cancel (Esc)"; onClicked: editor.cancel() }
-            Kirigami.Separator { Layout.fillHeight: true; Layout.margins: 8; visible: editor.mode !== "" }
+            Tool { name: "object-rotate-left"; tip: "Turn left"; onClicked: { editor.cancel(); edit.rotate(-1) } }
+            Tool { name: "object-rotate-right"; tip: "Turn right"; onClicked: { editor.cancel(); edit.rotate(1) } }
+            Tool { name: "object-flip-horizontal"; tip: "Mirror: left becomes right"; onClicked: { editor.cancel(); edit.mirror() } }
+            Tool { name: "object-flip-vertical"; tip: "Flip: top becomes bottom"; onClicked: { editor.cancel(); edit.flip() } }
+            Item { implicitWidth: 6 }
+            Tool { name: "transform-crop"; tip: "Crop"; checked: editor.mode === "crop"; onClicked: editor.setMode("crop") }
+            Tool { name: "rotation-allowed"; tip: "Straighten: level a tilted horizon"; checked: editor.mode === "straighten"; onClicked: editor.setMode("straighten") }
+            Tool { name: "transform-scale"; tip: "Resize"; checked: editor.mode === "resize"; onClicked: editor.setMode("resize") }
+            Tool { name: "color-management"; tip: "Adjust: brightness, contrast, saturation, gamma"; checked: editor.mode === "adjust"; onClicked: editor.setMode("adjust") }
+            Tool { name: "redeyes"; tip: "Red eye: drag over each eye"; checked: editor.mode === "redeye"; onClicked: editor.setMode("redeye") }
+            Tool { name: "draw-freehand"; tip: "Annotate: arrows, shapes, text, numbers, blur"; checked: editor.mode === "annotate"; onClicked: editor.setMode("annotate") }
+            Item { implicitWidth: 6 }
             Tool { name: "edit-undo"; tip: "Undo (Ctrl+Z)"; enabled: edit.canUndo || annotate.shapes.length > 0; onClicked: editor.undo() }
             Tool { name: "edit-redo"; tip: "Redo (Ctrl+Shift+Z)"; enabled: edit.canRedo; onClicked: editor.redo() }
             Tool { name: "document-save-as"; tip: "Save as a new picture… (Ctrl+Shift+S)"; onClicked: saveAs.open() }
             Tool { name: "document-save"; label: "Save"; tip: "Save over the picture (Ctrl+S)"; enabled: edit.dirty; onClicked: editor.save(editor.path) }
             Tool { name: "dialog-ok"; label: "Done"; tip: "Back to viewing (Esc)"; onClicked: editor.done() }
         }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.margins: 4
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            visible: editor.mode !== ""
+            spacing: 2
+            Loader {
+                sourceComponent: ({ crop: cropOptions, straighten: straightenOptions, resize: resizeOptions, adjust: adjustOptions,
+                                    redeye: redeyeOptions, annotate: annotateOptions })[editor.mode] ?? null
+            }
+            Item { Layout.fillWidth: true }
+            Tool { visible: editor.mode !== "redeye"; name: "dialog-ok-apply"; label: "Apply"; tip: "Apply (Enter)"; onClicked: editor.apply() }
+            Tool { name: "dialog-cancel"; label: "Cancel"; tip: "Cancel (Esc)"; onClicked: editor.cancel() }
+        }
     }
 
-    Component {
-        id: sizeLabel
-        Label { text: `${edit.width} × ${edit.height} px` + (edit.dirty ? "  ·  edited" : ""); enabled: false; elide: Text.ElideRight }
-    }
     Component {
         id: cropOptions
         RowLayout {
@@ -198,8 +212,7 @@ FocusScope {
             spacing: 6
             Label { text: "Angle"; enabled: false }
             Slider {
-                Layout.fillWidth: true
-                Layout.maximumWidth: 300
+                implicitWidth: 300
                 from: -45
                 to: 45
                 value: straighten.angle
@@ -311,6 +324,7 @@ FocusScope {
     Item {
         id: stage
         anchors.fill: parent
+        anchors.topMargin: bars.height
         clip: true
 
         // The picture as big as fits, never enlarged past 4×
@@ -757,7 +771,7 @@ FocusScope {
         property string label
         icon.name: name
         text: label
-        display: label && editor.width > (["annotate", "adjust"].includes(editor.mode) ? 1500 : 900) ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
+        display: label && editor.width > 820 ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
         focusPolicy: Qt.NoFocus
         ToolTip.visible: hovered
         ToolTip.text: tip
