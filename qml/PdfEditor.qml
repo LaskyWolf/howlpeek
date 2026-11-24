@@ -580,102 +580,105 @@ FocusScope {
             setTool(letter[0])
     }
 
-    ColumnLayout {
-        anchors.fill: parent
-        spacing: 0
-
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.rightMargin: 52 // room for the floating side-panel button
-            Layout.margins: 4
-            spacing: 2
-
-            // the drawing controls wrap onto a second line in a narrow window
-            Flow {
-                Layout.fillWidth: true
-                Layout.preferredWidth: 0
-                Layout.preferredHeight: implicitHeight
-                spacing: 2
-
-                Repeater {
-                    model: editor.tools
-                    Tool {
-                        required property var modelData
-                        name: modelData[1]
-                        tip: modelData[2]
-                        checked: editor.tool === modelData[0]
-                        onClicked: editor.setTool(modelData[0])
-                    }
+    // For the window: the drawing tools in the rail, their color and size in the header, zoom in the corner
+    property Component railTools: Component {
+        ColumnLayout {
+            spacing: 4
+            Repeater {
+                model: editor.tools
+                RailButton {
+                    required property var modelData
+                    name: modelData[1]
+                    tip: modelData[2]
+                    checked: editor.tool === modelData[0]
+                    onClicked: editor.setTool(modelData[0])
                 }
-                Separator {}
-                Repeater {
-                    model: editor.colors
-                    ToolButton {
-                        required property string modelData
-                        checked: Qt.colorEqual(editor.color, modelData)
-                        focusPolicy: Qt.NoFocus
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Color"
-                        onClicked: {
-                            editor.color = modelData
-                            editor.restyle(Qt.color(modelData))
-                        }
-                        contentItem: Item {
-                            implicitWidth: 16
-                            implicitHeight: 16
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 14
-                                height: 14
-                                radius: 7
-                                color: modelData
-                                border.color: Qt.alpha("gray", 0.67) // the dark swatch stays visible on dark themes
-                            }
-                        }
-                    }
-                }
-                Separator {}
-                // Line width for shapes, text size for text, neither for the highlighter
-                readonly property var kinds: editor.selected.length ? editor.selected.map(d => d.kind) : [editor.tool]
-                ComboBox {
-                    model: editor.widths.map(w => w[0])
-                    currentIndex: 1
-                    visible: parent.kinds.some(k => ["rect", "ellipse", "arrow", "pen"].includes(k))
-                    focusPolicy: Qt.NoFocus
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Line width"
-                    onActivated: {
-                        editor.lineWidth = editor.widths[currentIndex][1]
-                        editor.restyle(null, editor.lineWidth)
-                    }
-                }
-                ComboBox {
-                    model: editor.sizes.map(s => s[0])
-                    currentIndex: 1
-                    visible: parent.kinds.includes("text")
-                    focusPolicy: Qt.NoFocus
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Text size"
-                    onActivated: {
-                        editor.textSize = editor.sizes[currentIndex][1]
-                        editor.restyle(null, null, editor.textSize)
-                    }
-                }
-                Tool { name: "edit-undo"; tip: "Undo (Ctrl+Z)"; onClicked: editor.undo() }
-                Tool { name: "edit-delete"; tip: "Delete selected (Del)"; enabled: editor.selected.length > 0; onClicked: editor.deleteSelected() }
             }
-
+        }
+    }
+    property Component headerTools: Component {
+        RowLayout {
+            id: options
+            spacing: 2
+            Repeater {
+                model: editor.colors
+                ToolButton {
+                    required property string modelData
+                    checked: Qt.colorEqual(editor.color, modelData)
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Color"
+                    onClicked: {
+                        editor.color = modelData
+                        editor.restyle(Qt.color(modelData))
+                    }
+                    contentItem: Item {
+                        implicitWidth: 16
+                        implicitHeight: 16
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 14
+                            height: 14
+                            radius: 7
+                            color: modelData
+                            border.color: Qt.alpha("gray", 0.67) // the dark swatch stays visible on dark themes
+                        }
+                    }
+                }
+            }
+            Separator {}
+            // Line width for shapes, text size for text, neither for the highlighter
+            readonly property var kinds: editor.selected.length ? editor.selected.map(d => d.kind) : [editor.tool]
+            ComboBox {
+                model: editor.widths.map(w => w[0])
+                currentIndex: editor.widths.findIndex(w => w[1] === editor.lineWidth)
+                visible: options.kinds.some(k => ["rect", "ellipse", "arrow", "pen"].includes(k))
+                focusPolicy: Qt.NoFocus
+                ToolTip.visible: hovered
+                ToolTip.text: "Line width"
+                onActivated: {
+                    editor.lineWidth = editor.widths[currentIndex][1]
+                    editor.restyle(null, editor.lineWidth)
+                }
+            }
+            ComboBox {
+                model: editor.sizes.map(s => s[0])
+                currentIndex: editor.sizes.findIndex(s => s[1] === editor.textSize)
+                visible: options.kinds.includes("text")
+                focusPolicy: Qt.NoFocus
+                ToolTip.visible: hovered
+                ToolTip.text: "Text size"
+                onActivated: {
+                    editor.textSize = editor.sizes[currentIndex][1]
+                    editor.restyle(null, null, editor.textSize)
+                }
+            }
+            Tool { name: "edit-undo"; tip: "Undo (Ctrl+Z)"; onClicked: editor.undo() }
+            Tool { name: "edit-delete"; tip: "Delete selected (Del)"; enabled: editor.selected.length > 0; onClicked: editor.deleteSelected() }
             Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
                 text: `Page ${editor.page + 1} of ${editor.document.pageCount}`
+                elide: Text.ElideRight
                 enabled: false // dimmed: information, not a control
             }
-            Tool { name: "zoom-out"; tip: "Zoom out (Ctrl+-)"; onClicked: editor.zoomBy(1 / 1.25) }
-            Tool { name: "zoom-in"; tip: "Zoom in (Ctrl++)"; onClicked: editor.zoomBy(1.25) }
-            Tool { name: "zoom-fit-width"; tip: "Fit width"; checked: editor.fitting; onClicked: editor.fit() }
             Tool { name: "dialog-ok"; label: "Done"; tip: "Back to reading (Esc)"; onClicked: editor.done() }
             Tool { name: "document-save-as"; tip: "Save as a new PDF… (Ctrl+Shift+S)"; onClicked: saveAs.open() }
             Tool { name: "document-save"; label: "Save"; tip: "Write the drawings into this PDF (Ctrl+S)"; onClicked: editor.save(editor.path) }
         }
+    }
+    property Component cornerTools: Component {
+        RowLayout {
+            spacing: 0
+            Tool { name: "zoom-out"; tip: "Zoom out (Ctrl+-)"; onClicked: editor.zoomBy(1 / 1.25) }
+            Tool { name: "zoom-in"; tip: "Zoom in (Ctrl++)"; onClicked: editor.zoomBy(1.25) }
+            Tool { name: "zoom-fit-width"; tip: "Fit width"; checked: editor.fitting; onClicked: editor.fit() }
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
 
         Item {
             Layout.fillWidth: true

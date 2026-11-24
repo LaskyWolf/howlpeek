@@ -5,6 +5,7 @@
 mod ai;
 mod app;
 mod browse;
+mod comic;
 mod embedded;
 mod convert;
 mod desktop;

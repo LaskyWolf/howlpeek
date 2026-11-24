@@ -186,6 +186,7 @@ unsafe extern "C" {
     fn archive_entry_mtime(e: *mut c_void) -> i64;
     fn archive_entry_mtime_is_set(e: *mut c_void) -> c_int;
     fn archive_entry_filetype(e: *mut c_void) -> u32;
+    fn archive_read_data(a: *mut c_void, buf: *mut c_void, size: usize) -> isize;
 }
 
 const ARCHIVE_EOF: c_int = 1;
@@ -227,6 +228,61 @@ fn list_libarchive(path: &Path) -> Option<Vec<Entry>> {
         archive_read_free(a);
         ok.then_some(entries)
     }
+}
+
+/// Unpacks the files `keep` accepts into `dest`, under their paths in the archive. A name that would land
+/// outside `dest` (absolute, or climbing with ..) loses those parts. libarchive first, then 7z (some rar).
+pub(crate) fn extract(path: &Path, dest: &Path, keep: impl Fn(&str) -> bool, runner: &crate::convert::Runner) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::path::Component;
+    let cpath = CString::new(path.as_os_str().as_bytes()).map_err(std::io::Error::other)?;
+    std::fs::create_dir_all(dest)?;
+    let mut ok;
+    // SAFETY: as in list_libarchive; the buffer outlives every read into it
+    unsafe {
+        let a = archive_read_new();
+        archive_read_support_filter_all(a);
+        archive_read_support_format_all(a);
+        ok = archive_read_open_filename(a, cpath.as_ptr(), 1 << 16) == 0;
+        let (mut e, mut buf) = (std::ptr::null_mut(), vec![0u8; 1 << 16]);
+        while ok && !runner.cancelled() {
+            match archive_read_next_header(a, &mut e) {
+                ARCHIVE_EOF => break,
+                r if r < ARCHIVE_WARN => ok = false,
+                _ => {
+                    let mut name = archive_entry_pathname_utf8(e);
+                    if name.is_null() {
+                        name = archive_entry_pathname(e);
+                    }
+                    let name = if name.is_null() { String::new() } else { CStr::from_ptr(name).to_string_lossy().into_owned() };
+                    let safe: PathBuf = Path::new(&name).components().filter(|c| matches!(c, Component::Normal(_))).collect();
+                    if archive_entry_filetype(e) == AE_IFDIR || safe.as_os_str().is_empty() || !keep(&name) {
+                        archive_read_data_skip(a);
+                        continue;
+                    }
+                    let target = dest.join(&safe);
+                    let mut file = target.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::File::create(&target))?;
+                    loop {
+                        let n = archive_read_data(a, buf.as_mut_ptr().cast(), buf.len());
+                        if n < 0 {
+                            ok = false;
+                        }
+                        if n <= 0 {
+                            break;
+                        }
+                        file.write_all(&buf[..n as usize])?;
+                    }
+                }
+            }
+        }
+        archive_read_free(a);
+    }
+    if ok {
+        return Ok(());
+    }
+    let _ = std::fs::remove_dir_all(dest);
+    // -p with no password stops 7z asking for one
+    runner.run(std::process::Command::new("7z").args(["x", "-y", "-p"]).arg(format!("-o{}", dest.display())).arg("--").arg(path))
 }
 
 /// `7z l -slt` prints "Key = value" blocks after a "----------" line.

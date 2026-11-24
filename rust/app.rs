@@ -142,6 +142,8 @@ fn kind_of(path: &Path) -> &'static str {
         "folder"
     } else if helpers::mime_inherits(&text, "application/pdf") {
         "pdf" // before images: Qt's PDF image plugin would read it as one
+    } else if crate::comic::is_comic(path) {
+        "comic" // before archives and images: a .cbz is a zip, and Dolphin may have a thumbnail of it
     } else if crate::model::is_model(path) {
         "model" // before text: .gltf and .obj are text files too
     } else if let Some(kind) = crate::media::kind(&text) {

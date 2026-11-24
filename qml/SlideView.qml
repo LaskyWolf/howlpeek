@@ -104,14 +104,11 @@ ColumnLayout {
     Shortcut { sequence: "Home"; onActivated: view.go(-view.index) }
     Shortcut { sequence: "End"; onActivated: view.go(doc.pageCount - 1 - view.index) }
 
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.rightMargin: 52 // room for the floating side-panel button
-        Layout.margins: 4
-        Layout.leftMargin: 12
-        Layout.minimumHeight: 32
+    // For the window's header
+    property Component headerTools: Component {
         Label {
             text: doc.pageCount > 0 ? `Slide ${view.index + 1} of ${doc.pageCount}` + (view.slides?.[view.index].morph ? "  ·  Morph" : "") : ""
+            elide: Text.ElideRight
             enabled: false // dimmed: information, not a control
         }
     }

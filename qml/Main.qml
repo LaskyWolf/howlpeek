@@ -16,6 +16,7 @@ ApplicationWindow {
     width: Kirigami.Units.gridUnit * 36
     height: Kirigami.Units.gridUnit * 26
     property bool sideOpen: false // the side panel; every new launch starts with it closed
+    property bool reading // a folder's pictures shown as a comic instead of as icons
 
     // Whether you left the window maximized, in the [window] group of howlpeek.conf
     Settings {
@@ -65,6 +66,7 @@ ApplicationWindow {
     Peek {
         id: peek
         onPathChanged: {
+            win.reading = false
             win.fitPending = true
             Qt.callLater(win.fit) // once the view for the new kind is made
         }
@@ -173,26 +175,131 @@ ApplicationWindow {
     }
 
     // Holds everything the window shows: the window's own content item can't be grabbed for --snapshot
-    Item { id: frame; anchors.fill: parent }
+    Item {
+        id: frame
+        anchors.fill: parent
+        Rectangle { anchors.fill: parent; color: Kirigami.Theme.backgroundColor } // painted here too, so a snapshot shows it
+    }
 
-    ColumnLayout {
+    // The window: the tool rail on the left, the header over the preview, the side panel sliding in on the right.
+    // A view fills the rail, the header's left side and the preview's bottom-right corner through its optional
+    // `railTools`, `headerTools` and `cornerTools` components; the window keeps the file, Open and Info.
+    readonly property color edge: Qt.alpha(Kirigami.Theme.textColor, 0.3) // the lines between the parts
+    readonly property int panelWidth: 330
+
+    RowLayout {
         id: root
         parent: frame
         anchors.fill: parent
         spacing: 0
 
-        Item {
-            id: previewArea
+        Rectangle {
+            id: rail
+            Layout.fillHeight: true
+            implicitWidth: 52
+            visible: peek.path !== ""
+            color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.04)
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: win.edge }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.topMargin: 6
+                anchors.bottomMargin: 8
+                spacing: 4
+
+                Loader {
+                    id: railTools
+                    Layout.alignment: Qt.AlignHCenter
+                    sourceComponent: preview.item?.railTools ?? null
+                    onLoaded: arrive.start(this) // a new kind of file brings its own tools: they slide in
+                }
+                Item { Layout.fillHeight: true }
+                RailButton {
+                    name: "documentinfo"
+                    tip: "Details and tools (I)"
+                    checked: win.sideOpen
+                    onClicked: win.sideOpen = !win.sideOpen
+                }
+            }
+        }
+
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.rightMargin: win.sideOpen ? sidePanel.width : 0
-            clip: true
+            spacing: 0
 
-            Loader {
-                id: preview
-                anchors.fill: parent
-                sourceComponent: ({ image: imageView, text: textView, font: fontView, audio: mediaView, video: mediaView, sheet: sheetView, pdf: pdfView, folder: folderView, archive: archiveView, office: officeView, model: modelView, markdown: htmlView, html: htmlView, other: iconView })[peek.kind] ?? null
+            // What the current tool offers on the left; the file, which drags into other apps, and Open on the right
+            Item {
+                id: header
+                Layout.fillWidth: true
+                Layout.rightMargin: win.sideOpen ? win.panelWidth : 0
+                implicitHeight: 50
+                visible: peek.path !== ""
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: win.edge }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    anchors.bottomMargin: 1
+                    spacing: 10
+
+                    Loader {
+                        id: headerTools
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0 // the file gets its room first, the tools take the rest
+                        sourceComponent: preview.item?.headerTools ?? null
+                        onLoaded: arrive.start(this)
+                    }
+                    Item { Layout.fillWidth: true; visible: !headerTools.item }
+
+                    Kirigami.Icon {
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        source: peek.icon
+                        Drag.dragType: Drag.Automatic
+                        Drag.supportedActions: Qt.CopyAction | Qt.LinkAction // never Move: dropping must not take the file away
+                        Drag.mimeData: ({ "text/uri-list": peek.source.toString() })
+                        Drag.active: dragHandler.active
+                        DragHandler { id: dragHandler; target: null }
+                        HoverHandler { id: dragHover; cursorShape: Qt.OpenHandCursor }
+                        ToolTip.visible: dragHover.hovered && !dragHandler.active
+                        ToolTip.text: "Drag the file into another app"
+                    }
+                    Label {
+                        Layout.maximumWidth: Math.max(160, header.width * 0.42)
+                        textFormat: Text.RichText
+                        elide: Text.ElideRight
+                        lineHeight: 0.95
+                        // name, then type · size · place in the folder; a view's `status` and the window's notes join it
+                        text: peek.details.replace("<br>", "<br><small>")
+                            + (preview.item?.status ? "  ·  <i>" + preview.item.status + "</i>" : "")
+                            + (noteLabel.text ? "  ·  <i>" + noteLabel.text + "</i>" : "") + "</small>"
+                        Label { id: noteLabel; visible: false }
+                        Timer { id: noteTimer; interval: 2000; onTriggered: noteLabel.text = "" }
+                    }
+                    Button {
+                        text: "Open"
+                        icon.name: "document-open"
+                        highlighted: true // the one main action
+                        focusPolicy: Qt.NoFocus // clicking it must not steal Space and the arrow keys
+                        onClicked: { peek.openExternal(); win.close() }
+                    }
+                }
             }
+
+            Item {
+                id: previewArea
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.rightMargin: win.sideOpen ? win.panelWidth : 0
+                clip: true
+
+                Loader {
+                    id: preview
+                    anchors.fill: parent
+                    sourceComponent: ({ image: imageView, text: textView, font: fontView, audio: mediaView, video: mediaView, sheet: sheetView, pdf: pdfView, comic: comicView, folder: win.reading ? comicView : folderView, archive: archiveView, office: officeView, model: modelView, markdown: htmlView, html: htmlView, other: iconView })[peek.kind] ?? null
+                }
 
             // Started from the app menu, with no file: say it works and where previews come from
             Kirigami.PlaceholderMessage {
@@ -223,89 +330,78 @@ ApplicationWindow {
 
             NavArrow { anchors.left: parent.left; iconName: "go-previous"; tip: "Previous file (←)"; onClicked: win.leaveThen(() => peek.step(-1)) }
             NavArrow { anchors.right: parent.right; iconName: "go-next"; tip: "Next file (→)"; onClicked: win.leaveThen(() => peek.step(1)) }
-        }
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.margins: 8
-            spacing: 8
-            visible: peek.path !== "" // no file, nothing to drag or open
-
-            // Drag it into another app to hand over the file
-            ToolButton {
-                icon.name: peek.icon
-                icon.width: 32
-                icon.height: 32
-                flat: true
-                focusPolicy: Qt.NoFocus
-                ToolTip.visible: hovered
-                ToolTip.text: "Drag the file into another app"
-                Drag.dragType: Drag.Automatic
-                Drag.supportedActions: Qt.CopyAction | Qt.LinkAction // never Move: dropping must not take the file away
-                Drag.mimeData: ({ "text/uri-list": peek.source.toString() })
-                Drag.active: dragHandler.active
-                DragHandler { id: dragHandler; target: null }
-            }
-
-            Label {
-                Layout.fillWidth: true
-                textFormat: Text.RichText
-                elide: Text.ElideRight
-                // a view's `status` ("loading full preview…") shows here too
-                text: peek.details + (preview.item?.status ? "  ·  <i>" + preview.item.status + "</i>" : "") + (noteLabel.text ? "  ·  <i>" + noteLabel.text + "</i>" : "")
-                Label { id: noteLabel; visible: false }
-                Timer { id: noteTimer; interval: 2000; onTriggered: noteLabel.text = "" }
-            }
-
-            Button {
-                text: "Open"
-                icon.name: "document-open"
-                focusPolicy: Qt.NoFocus // clicking it must not steal Space and the arrow keys
-                onClicked: { peek.openExternal(); win.close() }
+                // Zoom and the like, floating in the bottom-right corner
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 12
+                    z: 2
+                    visible: !!cornerTools.item
+                    width: cornerTools.implicitWidth + 8
+                    height: cornerTools.implicitHeight + 8
+                    radius: 10
+                    color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.92)
+                    border.color: win.edge
+                    Loader {
+                        id: cornerTools
+                        anchors.centerIn: parent
+                        sourceComponent: preview.item?.cornerTools ?? null
+                        onLoaded: arrive.start(this)
+                    }
+                }
             }
         }
     }
 
-    SidePanel {
-        id: sidePanel
+    // The side panel slides in from the right edge, over the space the preview makes for it
+    Item {
+        id: sideBox
         parent: frame
-        visible: win.sideOpen
         anchors.right: parent.right
-        width: 330
-        height: previewArea.height
+        width: win.panelWidth
+        height: parent.height
         z: 2 // over the right-click area
-        topPadding: tray.height + 12 // below the panel button
-        source: peek.source
-        icon: peek.icon
-        picture: peek.kind === "image"
-        onOpenFile: path => peek.open(path)
+        clip: true
+        visible: shift.x < width
+
+        SidePanel {
+            id: sidePanel
+            width: parent.width
+            height: parent.height
+            transform: Translate {
+                id: shift
+                x: win.sideOpen ? 0 : sideBox.width
+                Behavior on x { NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
+            }
+            source: peek.source
+            icon: peek.icon
+            picture: peek.kind === "image"
+            onOpenFile: path => peek.open(path)
+            Rectangle { x: 0; width: 1; height: parent.height; color: win.edge }
+        }
     }
     // Filled only while open: browsing with the panel closed reads nothing
     Binding { target: sidePanel; property: "path"; value: peek.path; when: win.sideOpen; restoreMode: Binding.RestoreNone }
 
-    // The panel button floats in the top right corner, over the preview
-    Rectangle {
-        id: tray
-        parent: frame
-        visible: peek.path !== "" // no file, no details
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.margins: 6
-        z: 3
-        width: panelButton.implicitWidth + 6
-        height: panelButton.implicitHeight + 6
-        radius: 7
-        color: Qt.alpha(win.palette.button, 0.6)
-        border.color: Qt.alpha(win.palette.mid, 0.35)
-        ToolButton {
-            id: panelButton
-            anchors.centerIn: parent
-            icon.name: win.sideOpen ? "sidebar-collapse-right" : "sidebar-expand-right"
-            checked: win.sideOpen
-            focusPolicy: Qt.NoFocus
-            ToolTip.visible: hovered
-            ToolTip.text: "Details and tools (I)"
-            onClicked: win.sideOpen = !win.sideOpen
+    // New tools arrive: they fade in and rise a few pixels, once per new kind of file
+    QtObject {
+        id: arrive
+        function start(loader) {
+            if (!loader.item)
+                return
+            loader.item.opacity = 0
+            arriveAnim.createObject(win, { target: loader.item }).start()
+        }
+    }
+    Component {
+        id: arriveAnim
+        NumberAnimation {
+            property: "opacity"
+            to: 1
+            duration: Kirigami.Units.longDuration
+            easing.type: Easing.OutCubic
+            onFinished: destroy()
         }
     }
 
@@ -362,7 +458,8 @@ ApplicationWindow {
 
     Component { id: imageView; ImageView { source: peek.picture; path: peek.path } }
     Component { id: sheetView; SheetView { path: peek.path } }
-    Component { id: folderView; FolderView { path: peek.path; onOpened: path => peek.open(path) } }
+    Component { id: folderView; FolderView { path: peek.path; onOpened: path => peek.open(path); onRead: win.reading = true } }
+    Component { id: comicView; ComicView { path: peek.path; folder: peek.kind === "folder"; onBack: win.reading = false } }
     Component { id: archiveView; ArchiveView { path: peek.path } }
     Component { id: modelView; ModelView { path: peek.path } }
 

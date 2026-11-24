@@ -11,7 +11,16 @@ ColumnLayout {
     id: view
     property string path
     signal opened(string path)
+    signal read // read the folder's pictures as a comic
     spacing: 0
+
+    readonly property var items: JSON.parse(folder.items || "[]")
+    readonly property bool pictures: items.some(item => /\.(jpe?g|png|webp|gif|avif|bmp|jxl)$/i.test(item.n))
+    property Component railTools: Component {
+        ColumnLayout {
+            RailButton { visible: view.pictures; name: "view-pages-facing"; tip: "Read the pictures as a comic: a book or a Webtoon strip"; onClicked: view.read() }
+        }
+    }
 
     Folder { id: folder }
     onPathChanged: folder.load(path)
@@ -31,7 +40,7 @@ ColumnLayout {
         clip: true
         cellWidth: 130
         cellHeight: 140
-        model: JSON.parse(folder.items || "[]")
+        model: view.items
         ScrollBar.vertical: ScrollBar {}
 
         delegate: Item {

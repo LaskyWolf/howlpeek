@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A PDF as a book: two pages side by side, the first page alone on the right like a cover.
+// Pages as a book: two side by side, the first alone on the right like a cover. PDFs and comics both use it:
+// the owner gives the number of pages, each page's size and its picture.
 // One spread fills the window. The wheel, a sideways swipe, Page Up / Page Down or a click on a page turns it:
 // the page swings over the spine and shows its back, like paper.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
-import QtQuick.Pdf
 import org.kde.kirigami as Kirigami
 
 Item {
     id: book
-    required property PdfDocument document
-    property int revision // bump it after the file changed on disk: the pages render again
-    readonly property string path: decodeURIComponent(String(document.source).replace(/^file:\/\//, ""))
-    readonly property int pageCount: document.status === PdfDocument.Ready ? document.pageCount : 0
+    property int pageCount
+    property var pageSize: page => Qt.size(1, 1) // in any unit, the same for every page: points, pixels
+    property var pageSource: page => "" // the page's picture; Image's sourceSize asks for the size it is shown at
+    property real maxDensity: Infinity // picture pixels per pageSize unit: 1 for photos, which never enlarge
+    // The largest width and height among the pages: one page slot fits both
+    readonly property size maxSize: {
+        let w = 0, h = 0
+        for (let i = 0; i < pageCount; i++) {
+            const size = pageSize(i)
+            w = Math.max(w, size.width)
+            h = Math.max(h, size.height)
+        }
+        return Qt.size(Math.max(w, 1), Math.max(h, 1))
+    }
     // Spread 0 is the cover alone; spread n holds pages 2n-1 and 2n
     readonly property int spreadCount: pageCount > 0 ? Math.floor(pageCount / 2) + 1 : 0
     property int spread: 0
@@ -56,12 +66,12 @@ Item {
         flip.running = true
     }
 
-    // One page slot is as big as the document's largest page, scaled so a whole spread fits the window
+    // One page slot is as big as the largest page, scaled so a whole spread fits the window
     readonly property real margin: 24
     readonly property real scale: pageCount === 0 ? 1
-        : Math.min((width - margin * 2) / (2 * document.maxPageWidth), (height - margin * 2) / document.maxPageHeight)
-    readonly property real slotWidth: document.maxPageWidth * scale
-    readonly property real slotHeight: document.maxPageHeight * scale
+        : Math.min((width - margin * 2) / (2 * maxSize.width), (height - margin * 2) / maxSize.height)
+    readonly property real slotWidth: maxSize.width * scale
+    readonly property real slotHeight: maxSize.height * scale
 
     Shortcut { sequences: [StandardKey.MoveToPreviousPage]; enabled: book.visible; onActivated: book.turn(-1) }
     Shortcut { sequences: [StandardKey.MoveToNextPage]; enabled: book.visible; onActivated: book.turn(1) }
@@ -203,7 +213,7 @@ Item {
         property bool leftSide
         property real shade // 0..1 darkening, for a page in the air
         signal clicked
-        readonly property size points: page >= 0 ? book.document.pagePointSize(page) : Qt.size(0, 0)
+        readonly property size points: page >= 0 ? book.pageSize(page) : Qt.size(0, 0)
         width: book.slotWidth
         height: book.slotHeight
         TapHandler { enabled: slot.page >= 0; onTapped: slot.clicked() }
@@ -219,12 +229,12 @@ Item {
             height: slot.points.height * book.scale
             asynchronous: true
             // Cached, and the spreads around are drawn ahead (see `ahead`): a turn shows pages already drawn,
-            // not blank paper waiting for the renderer. The revision in the URL keeps an edited file fresh.
+            // not blank paper waiting for the renderer.
             cache: true
             // Waits for the size too: asked before it, the renderer would draw a picture nobody uses
-            source: slot.page >= 0 && sourceSize.width > 0 ? `image://pdfpage/${slot.page}/${encodeURIComponent(book.path)}/${book.revision}` : ""
-            // pixels per point, capped at 16 Mpx a page like the reader
-            readonly property real density: Math.min(book.scale * Screen.devicePixelRatio,
+            source: slot.page >= 0 && sourceSize.width > 0 ? book.pageSource(slot.page) : ""
+            // picture pixels per page unit, capped at 16 Mpx a page like the reader
+            readonly property real density: Math.min(book.scale * Screen.devicePixelRatio, book.maxDensity,
                                                      Math.sqrt(16e6 / Math.max(1, slot.points.width * slot.points.height)))
             sourceSize: Qt.size(Math.round(slot.points.width * density), Math.round(slot.points.height * density))
             layer.enabled: true
