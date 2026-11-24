@@ -21,6 +21,9 @@ ColumnLayout {
     readonly property bool picked: tools.overlay > 0
     property real turn // degrees the view is turned, counted up or down so each turn animates the short way
     readonly property bool sideways: Math.abs(turn % 180) === 90
+    // For the window, which fits itself to a new file: the picture at 100%, and the area that shows it
+    readonly property size natural: image.status === Image.Ready ? Qt.size(flick.shownWidth, flick.shownHeight) : Qt.size(0, 0)
+    readonly property Item stage: flick
     spacing: 0
 
     ImageTools { id: tools }

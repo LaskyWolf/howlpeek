@@ -14,6 +14,9 @@ ColumnLayout {
     property bool audio
     property string icon // shown for audio without cover art
     readonly property string failure: player.error !== MediaPlayer.NoError ? "The file is damaged or in a format that can't be played." : ""
+    // For the window, which fits itself to a new file: the video at 100% (0 × 0 until the new one is read), or room for the cover and tags
+    readonly property size natural: audio ? Qt.size(560, 400) : player.metaData.value(MediaMetaData.Resolution) ?? Qt.size(0, 0)
+    readonly property Item stage: stage
     readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
     spacing: 0
 
@@ -57,6 +60,7 @@ ColumnLayout {
     Shortcut { sequence: "L"; onActivated: player.setPosition(Math.min(player.position + 5000, player.duration)) }
 
     Item {
+        id: stage
         Layout.fillWidth: true
         Layout.fillHeight: true
 

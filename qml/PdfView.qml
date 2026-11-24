@@ -17,6 +17,11 @@ ColumnLayout {
     readonly property bool bookOn: settings.book && !editing
     // The page in view, whichever of the reader and the book shows it
     readonly property int currentPage: bookOn ? book.currentPage : reader.currentPage
+    // For the window, which fits itself to a new file: one page, or a spread in the book, at 100% plus the margins
+    readonly property size natural: doc.status !== PdfDocument.Ready ? Qt.size(0, 0)
+        : bookOn ? Qt.size(2 * doc.maxPageWidth * 96 / 72 + 48, doc.maxPageHeight * 96 / 72 + 48)
+        : Qt.size(doc.maxPageWidth * 96 / 72 + 24, doc.maxPageHeight * 96 / 72 + 24)
+    readonly property Item stage: stage
     readonly property string failure: doc.status === PdfDocument.Error ? "The PDF is damaged or can't be read." : ""
     spacing: 0
 
@@ -151,6 +156,7 @@ ColumnLayout {
     }
 
     Item {
+        id: stage
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true

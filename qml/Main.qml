@@ -13,22 +13,61 @@ ApplicationWindow {
     title: peek.path.split("/").pop()
     minimumWidth: 640
     minimumHeight: 420
-    width: settings.width || Screen.desktopAvailableWidth * 0.6
-    height: settings.height || Screen.desktopAvailableHeight * 0.7
+    width: Kirigami.Units.gridUnit * 36
+    height: Kirigami.Units.gridUnit * 26
     property bool sideOpen: false // the side panel; every new launch starts with it closed
 
-    // The size you left the window at, in the [window] group of quickpeek.conf
+    // Whether you left the window maximized, in the [window] group of quickpeek.conf
     Settings {
         id: settings
         location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/quickpeek/quickpeek.conf"
         category: "window"
-        property int width
-        property int height
         property bool maximized
+    }
+
+    // Every new file resizes the window to fit it: a picture, video or PDF page at 100%, shrunk to stay
+    // within most of the screen; anything else at a reading size. Zooming or turning the view later never
+    // resizes, and neither does a maximized or full-screen window.
+    property bool fitPending
+    function fit() {
+        if (!fitPending)
+            return
+        if (visibility === Window.Maximized || visibility === Window.FullScreen) {
+            fitPending = false
+            return
+        }
+        const item = preview.item
+        const maxWidth = Screen.desktopAvailableWidth * 0.8, maxHeight = Screen.desktopAvailableHeight * 0.85
+        let w = Kirigami.Units.gridUnit * 52, h = Kirigami.Units.gridUnit * 40 // text, tables, folders…
+        if (peek.kind === "" || peek.kind === "other" || peek.problem) {
+            w = Kirigami.Units.gridUnit * 36 // just an icon or a message
+            h = Kirigami.Units.gridUnit * 26
+        } else if (item?.natural !== undefined) {
+            const content = item.natural
+            if (content.width <= 0 || content.height <= 0 || item.stage.width <= 0)
+                return // still loading: naturalChanged calls again
+            // the toolbars and the file bar around the content keep their size
+            const aroundW = width - item.stage.width, aroundH = height - item.stage.height
+            const scale = Math.min(1, (maxWidth - aroundW) / content.width, (maxHeight - aroundH) / content.height)
+            w = content.width * scale + aroundW
+            h = content.height * scale + aroundH
+        }
+        fitPending = false
+        width = Math.round(Math.max(minimumWidth, Math.min(w, maxWidth)))
+        height = Math.round(Math.max(minimumHeight, Math.min(h, maxHeight)))
+    }
+    Connections {
+        target: preview.item
+        ignoreUnknownSignals: true
+        function onNaturalChanged() { win.fit() }
     }
 
     Peek {
         id: peek
+        onPathChanged: {
+            win.fitPending = true
+            Qt.callLater(win.fit) // once the view for the new kind is made
+        }
         onReceived: (path, token) => {
             if (path === "--quit") {
                 Qt.quit()
@@ -94,10 +133,6 @@ ApplicationWindow {
         close.accepted = false
         if (preview.item?.setEditing?.(false, () => win.close()) === false)
             return // the PDF editor asks about unsaved drawings first
-        if (visibility === Window.Windowed) {
-            settings.width = width
-            settings.height = height
-        }
         if (visibility !== Window.FullScreen) // full screen keeps the size you had before
             settings.maximized = visibility === Window.Maximized
         hide()
