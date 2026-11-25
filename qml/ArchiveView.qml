@@ -37,6 +37,7 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         Layout.margins: 8
+        Layout.leftMargin: 48 // room for the floating side-panel button
         text: archive.summary
         elide: Text.ElideRight
     }
@@ -44,7 +45,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Layout.leftMargin: 8
-        Layout.rightMargin: 52 // room for the floating side-panel button
+        Layout.rightMargin: 8
         spacing: 12
         opacity: 0.7
         Label { text: "Name"; Layout.fillWidth: true; leftPadding: 22 }

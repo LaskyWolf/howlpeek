@@ -56,8 +56,8 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 4
-        anchors.leftMargin: 12
-        anchors.rightMargin: 52 // room for the floating side-panel button
+        anchors.leftMargin: 48 // room for the floating side-panel button
+        anchors.rightMargin: 12
         spacing: 2
         Label {
             Layout.fillWidth: true

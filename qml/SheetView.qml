@@ -22,8 +22,8 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        Layout.rightMargin: 52 // room for the floating side-panel button
         Layout.margins: 6
+        Layout.leftMargin: 48 // room for the floating side-panel button
         spacing: 6
 
         Label {

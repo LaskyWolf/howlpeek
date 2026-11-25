@@ -56,6 +56,7 @@ Control {
             wrapMode: view.format === "plain" ? TextEdit.NoWrap : TextEdit.Wrap
             color: view.palette.text
             readOnly: true
+            topPadding: 48 // the first line starts below the floating side-panel button
             selectByMouse: true
             persistentSelection: true // the current match stays highlighted while typing in the find box
             activeFocusOnPress: false // keep Space and the arrow keys on the window
@@ -75,7 +76,6 @@ Control {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 10
-        anchors.topMargin: 50 // below the floating side-panel button
         anchors.rightMargin: 12 + (flick.ScrollBar.vertical.visible ? flick.ScrollBar.vertical.width : 0)
         padding: 4
         visible: false

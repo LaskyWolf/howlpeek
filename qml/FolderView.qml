@@ -24,8 +24,8 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Layout.margins: 4
-        Layout.leftMargin: 8
-        Layout.rightMargin: 52 // room for the floating side-panel button
+        Layout.leftMargin: 48 // room for the floating side-panel button
+        Layout.rightMargin: 8
         Label {
             Layout.fillWidth: true
             text: folder.summary

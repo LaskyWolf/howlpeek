@@ -19,6 +19,9 @@ ApplicationWindow {
     // While a picture or a PDF is edited the panel holds the editor's tools, open whatever `sideOpen` says
     readonly property Component editTools: preview.item?.panelTools ?? null
     readonly property bool sideShown: sideOpen || editTools !== null
+    // How much of the panel shows: it slides in from the left edge and the preview slides over with it
+    property real sideWidth: sideShown ? sidePanel.width : 0
+    Behavior on sideWidth { NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic } }
     property bool reading // a folder's pictures shown as a comic instead of as icons
 
     // Whether you left the window maximized, in the [window] group of howlpeek.conf
@@ -185,7 +188,7 @@ ApplicationWindow {
         id: root
         parent: frame
         anchors.fill: parent
-        anchors.leftMargin: win.sideShown ? sidePanel.width : 0
+        anchors.leftMargin: win.sideWidth
         spacing: 0
 
         Item {
@@ -275,9 +278,9 @@ ApplicationWindow {
     SidePanel {
         id: sidePanel
         parent: frame
-        visible: win.sideShown
+        visible: win.sideWidth > 0
         tools: win.editTools
-        anchors.left: parent.left
+        x: win.sideWidth - width
         width: 330
         height: parent.height
         z: 2 // over the right-click area
@@ -290,30 +293,23 @@ ApplicationWindow {
     // Filled only while open: browsing with the panel closed reads nothing
     Binding { target: sidePanel; property: "path"; value: peek.path; when: win.sideOpen; restoreMode: Binding.RestoreNone }
 
-    // The panel button floats in the top right corner, over the preview; the panel opens on the left
-    Rectangle {
-        id: tray
+    // The panel button sits at the left end of the view's toolbar (every toolbar leaves it 48 px), and slides
+    // along with the preview when the panel opens
+    ToolButton {
+        id: panelButton
         parent: frame
         visible: peek.path !== "" && !win.editTools // no file, no details; while editing, the panel stays
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.margins: 6
+        anchors.left: root.left
+        anchors.leftMargin: 6
+        anchors.top: root.top
+        anchors.topMargin: 4 // the toolbars' margin: in line with their buttons
         z: 3
-        width: panelButton.implicitWidth + 6
-        height: panelButton.implicitHeight + 6
-        radius: 7
-        color: Qt.alpha(win.palette.button, 0.6)
-        border.color: Qt.alpha(win.palette.mid, 0.35)
-        ToolButton {
-            id: panelButton
-            anchors.centerIn: parent
-            icon.name: win.sideOpen ? "sidebar-collapse-right" : "sidebar-expand-right"
-            checked: win.sideOpen
-            focusPolicy: Qt.NoFocus
-            ToolTip.visible: hovered
-            ToolTip.text: "Details and tools (I)"
-            onClicked: win.sideOpen = !win.sideOpen
-        }
+        icon.name: win.sideOpen ? "sidebar-collapse-left" : "sidebar-expand-left"
+        checked: win.sideOpen
+        focusPolicy: Qt.NoFocus
+        ToolTip.visible: hovered
+        ToolTip.text: "Details and tools (I)"
+        onClicked: win.sideOpen = !win.sideOpen
     }
 
     // Right-click anywhere: the file menu. Only the right button is taken; everything else reaches the preview.

@@ -106,9 +106,8 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        Layout.rightMargin: 52 // room for the floating side-panel button
         Layout.margins: 4
-        Layout.leftMargin: 12
+        Layout.leftMargin: 48 // room for the floating side-panel button
         Layout.minimumHeight: 32
         Label {
             text: doc.pageCount > 0 ? `Slide ${view.index + 1} of ${doc.pageCount}` + (view.slides?.[view.index].morph ? "  ·  Morph" : "") : ""
