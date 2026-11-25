@@ -703,6 +703,7 @@ FocusScope {
             clip: true
 
             Rectangle { anchors.fill: parent; color: palette.window }
+            MiddlePan { view: flick }
 
             Flickable {
                 id: flick

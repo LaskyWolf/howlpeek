@@ -112,6 +112,7 @@ Item {
 
     id: root
     PdfStyle { id: style }
+    MiddlePan { view: tableView }
     TableView {
         id: tableView
         property real minScale: 0.1

@@ -24,6 +24,7 @@ ListView {
     boundsBehavior: Flickable.StopAtBounds
     cacheBuffer: Math.max(0, height * 3) // the pages ahead are decoded before they scroll in
     ScrollBar.vertical: ScrollBar {}
+    MiddlePan { view: strip }
     // Wheel steps glide instead of jumping
     flickDeceleration: 4000
     maximumFlickVelocity: 6000
