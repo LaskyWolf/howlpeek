@@ -588,6 +588,8 @@ FocusScope {
 
             EditPanel.Heading { text: "Tools"; Layout.topMargin: 4 }
             GridLayout {
+                Layout.fillHeight: true
+                Layout.verticalStretchFactor: 100 // the tools take the room first; the spacer below gets what they can't use
                 columns: 4
                 columnSpacing: 2
                 rowSpacing: 2
@@ -654,12 +656,14 @@ FocusScope {
                 }
             }
 
+            Item { Layout.fillHeight: true; Layout.verticalStretchFactor: 1 }
+
             footer: [
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    EditPanel.Tile { name: "edit-undo"; text: "Undo"; tip: "Ctrl+Z"; onClicked: editor.undo() }
-                    EditPanel.Tile { name: "edit-delete"; text: "Delete"; tip: "Delete the selected drawings (Del)"; enabled: editor.selected.length > 0; onClicked: editor.deleteSelected() }
+                    EditPanel.Tile { Layout.fillHeight: false; name: "edit-undo"; text: "Undo"; tip: "Ctrl+Z"; onClicked: editor.undo() }
+                    EditPanel.Tile { Layout.fillHeight: false; name: "edit-delete"; text: "Delete"; tip: "Delete the selected drawings (Del)"; enabled: editor.selected.length > 0; onClicked: editor.deleteSelected() }
                 },
                 RowLayout {
                     Layout.fillWidth: true

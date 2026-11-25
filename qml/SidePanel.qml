@@ -41,13 +41,8 @@ Pane {
     // Right-clicks here are not for the file menu behind the panel
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton }
 
-    Rectangle { // the line between the preview and the panel: the text color, faded, so it shows in light and dark themes
-        x: -panel.leftPadding
-        y: -panel.topPadding
-        width: 1
-        height: parent.height + panel.topPadding + panel.bottomPadding
-        color: Qt.alpha(Kirigami.Theme.textColor, 0.12)
-    }
+    // No line at its edge: a shade lighter or darker than the window sets it apart, in light and dark themes
+    background: Rectangle { color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.03) }
 
     Loader {
         anchors.fill: parent

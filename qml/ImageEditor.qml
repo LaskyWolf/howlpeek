@@ -159,15 +159,19 @@ FocusScope {
 
             EditPanel.Heading { text: "Turn and flip"; Layout.topMargin: 4 }
             RowLayout {
+                Layout.fillHeight: true
+                Layout.verticalStretchFactor: 100 // the tools take the room first; the spacer below gets what they can't use
                 spacing: 2
-                EditPanel.Tile { name: "object-rotate-left"; tip: "Turn left"; onClicked: { editor.cancel(); edit.rotate(-1) } }
-                EditPanel.Tile { name: "object-rotate-right"; tip: "Turn right"; onClicked: { editor.cancel(); edit.rotate(1) } }
-                EditPanel.Tile { name: "object-flip-horizontal"; tip: "Mirror: left becomes right"; onClicked: { editor.cancel(); edit.mirror() } }
-                EditPanel.Tile { name: "object-flip-vertical"; tip: "Flip: top becomes bottom"; onClicked: { editor.cancel(); edit.flip() } }
+                EditPanel.Tile { name: "object-rotate-left"; text: "Left"; brief: true; tip: "Turn left"; onClicked: { editor.cancel(); edit.rotate(-1) } }
+                EditPanel.Tile { name: "object-rotate-right"; text: "Right"; brief: true; tip: "Turn right"; onClicked: { editor.cancel(); edit.rotate(1) } }
+                EditPanel.Tile { name: "object-flip-horizontal"; text: "Mirror"; brief: true; tip: "Mirror: left becomes right"; onClicked: { editor.cancel(); edit.mirror() } }
+                EditPanel.Tile { name: "object-flip-vertical"; text: "Flip"; brief: true; tip: "Flip: top becomes bottom"; onClicked: { editor.cancel(); edit.flip() } }
             }
 
             EditPanel.Heading { text: "Tools" }
             GridLayout {
+                Layout.fillHeight: true
+                Layout.verticalStretchFactor: 100 // the tools take the room first; the spacer below gets what they can't use
                 columns: 2
                 columnSpacing: 2
                 rowSpacing: 2
@@ -188,6 +192,7 @@ FocusScope {
             EditPanel.Heading { visible: editor.mode !== ""; text: editor.modes.find(m => m[0] === editor.mode)?.[2] ?? "" }
             Loader {
                 Layout.fillWidth: true
+                Layout.fillHeight: item?.grows ?? false // a tool grid in the options grows like the others
                 sourceComponent: ({ crop: cropOptions, straighten: straightenOptions, resize: resizeOptions, adjust: adjustOptions,
                                     redeye: redeyeOptions, annotate: annotateOptions })[editor.mode] ?? null
             }
@@ -212,12 +217,14 @@ FocusScope {
                 }
             }
 
+            Item { Layout.fillHeight: true; Layout.verticalStretchFactor: 1 }
+
             footer: [
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    EditPanel.Tile { name: "edit-undo"; text: "Undo"; tip: "Ctrl+Z"; enabled: edit.canUndo || annotate.shapes.length > 0; onClicked: editor.undo() }
-                    EditPanel.Tile { name: "edit-redo"; text: "Redo"; tip: "Ctrl+Shift+Z"; enabled: edit.canRedo; onClicked: editor.redo() }
+                    EditPanel.Tile { Layout.fillHeight: false; name: "edit-undo"; text: "Undo"; tip: "Ctrl+Z"; enabled: edit.canUndo || annotate.shapes.length > 0; onClicked: editor.undo() }
+                    EditPanel.Tile { Layout.fillHeight: false; name: "edit-redo"; text: "Redo"; tip: "Ctrl+Shift+Z"; enabled: edit.canRedo; onClicked: editor.redo() }
                 },
                 RowLayout {
                     Layout.fillWidth: true
@@ -325,9 +332,12 @@ FocusScope {
     Component {
         id: annotateOptions
         ColumnLayout {
+            readonly property bool grows: true
             spacing: 6
             GridLayout {
                 Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.verticalStretchFactor: 100 // the tools take the room first; the spacer below gets what they can't use
                 columns: 4
                 columnSpacing: 2
                 rowSpacing: 2

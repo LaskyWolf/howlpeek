@@ -39,6 +39,8 @@ ColumnLayout {
         ColumnLayout {
             id: body
             width: scroll.availableWidth
+            // At least as tall as the panel: sections that fill height (the tool grids) grow into the room left
+            height: Math.max(implicitHeight, scroll.availableHeight)
             spacing: 4
         }
     }
@@ -59,13 +61,22 @@ ColumnLayout {
         font.bold: true
     }
 
-    /// A tool: icon and name, lit while it is the one in use
+    /// A tool: icon and name, lit while it is the one in use. With room to spare it grows taller, its icon
+    /// bigger and its name under it; a tile with `brief` shows its name only then.
     component Tile: ToolButton {
         property string name
         property string tip
+        property bool brief
+        readonly property bool roomy: height >= 60
+        implicitHeight: Kirigami.Units.gridUnit * 2 // fixed: only the room the layout gives decides `roomy`, never the content
         Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.maximumHeight: 84
         icon.name: name
-        display: text ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
+        icon.width: roomy ? 24 : Kirigami.Units.iconSizes.smallMedium
+        icon.height: roomy ? 24 : Kirigami.Units.iconSizes.smallMedium // not `icon.width`: one write to the `icon` group re-reads the other
+        display: !text ? AbstractButton.IconOnly : roomy ? AbstractButton.TextUnderIcon
+            : brief ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
         focusPolicy: Qt.NoFocus // the editor keeps the keys
         ToolTip.visible: hovered && tip !== ""
         ToolTip.text: tip
