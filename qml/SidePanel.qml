@@ -41,8 +41,7 @@ Pane {
     // Right-clicks here are not for the file menu behind the panel
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.RightButton }
 
-    // No line at its edge: a shade lighter or darker than the window sets it apart, in light and dark themes
-    background: Rectangle { color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.03) }
+    // No line and no shade of its own: it is part of the window, like the toolbar
 
     Loader {
         anchors.fill: parent

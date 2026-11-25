@@ -122,6 +122,30 @@ ColumnLayout {
         Layout.leftMargin: 12
         spacing: 2
 
+        Tool {
+            id: subjectButton
+            name: "tools-wizard"
+            label: "Subject"
+            tip: view.ai ? "Pick a subject: click what to keep (S)" : "Install onnxruntime-cpu to pick subjects"
+            checked: view.mode === "subject"
+            enabled: image.frameCount <= 1 // an animation's frames move under the mask
+            onClicked: view.toggle("subject")
+        }
+        Tool {
+            name: "edit-select-text"
+            label: "Text"
+            tip: view.ai ? "Find text in this image, then click it to copy (T)" : "Install onnxruntime-cpu to find text"
+            checked: view.mode === "text"
+            onClicked: view.toggle("text")
+        }
+        Tool {
+            name: "document-edit"
+            label: "Edit"
+            tip: view.editable ? "Crop, straighten, resize, colors, red eye, annotate (E)" : "Animations can't be edited"
+            enabled: view.editable
+            onClicked: view.setEditing(true)
+        }
+        Item { implicitWidth: 6 } // a gap between the tools and the status
         Label {
             Layout.fillWidth: true
             text: tools.status
@@ -157,32 +181,8 @@ ColumnLayout {
                 tools.status = "Text copied"
             }
         }
-        Tool {
-            id: subjectButton
-            name: "tools-wizard"
-            label: "Subject"
-            tip: view.ai ? "Pick a subject: click what to keep (S)" : "Install onnxruntime-cpu to pick subjects"
-            checked: view.mode === "subject"
-            enabled: image.frameCount <= 1 // an animation's frames move under the mask
-            onClicked: view.toggle("subject")
-        }
-        Tool {
-            name: "edit-select-text"
-            label: "Text"
-            tip: view.ai ? "Find text in this image, then click it to copy (T)" : "Install onnxruntime-cpu to find text"
-            checked: view.mode === "text"
-            onClicked: view.toggle("text")
-        }
-        Item { implicitWidth: 6 } // a gap between the AI tools and the view controls
         Tool { name: "object-rotate-left"; tip: "Turn left (Ctrl+L)"; onClicked: view.turn -= 90 }
         Tool { name: "object-rotate-right"; tip: "Turn right (Ctrl+R)"; onClicked: view.turn += 90 }
-        Tool {
-            name: "document-edit"
-            label: "Edit"
-            tip: view.editable ? "Crop, straighten, resize, colors, red eye, annotate (E)" : "Animations can't be edited"
-            enabled: view.editable
-            onClicked: view.setEditing(true)
-        }
 
         // Zoom as one block: [ − | 100% | + ]. The percentage switches between fitting the window and actual size.
         Rectangle {

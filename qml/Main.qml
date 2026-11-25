@@ -180,17 +180,18 @@ ApplicationWindow {
     // Holds everything the window shows: the window's own content item can't be grabbed for --snapshot
     Item { id: frame; anchors.fill: parent }
 
+    // The side panel takes the window's left side, top to bottom; the preview and the file bar share the rest
     ColumnLayout {
         id: root
         parent: frame
         anchors.fill: parent
+        anchors.leftMargin: win.sideShown ? sidePanel.width : 0
         spacing: 0
 
         Item {
             id: previewArea
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.rightMargin: win.sideShown ? sidePanel.width : 0
             clip: true
 
             Loader {
@@ -276,11 +277,11 @@ ApplicationWindow {
         parent: frame
         visible: win.sideShown
         tools: win.editTools
-        anchors.right: parent.right
+        anchors.left: parent.left
         width: 330
-        height: previewArea.height
+        height: parent.height
         z: 2 // over the right-click area
-        topPadding: tray.visible ? tray.height + 12 : 12 // below the panel button
+        topPadding: 12
         source: peek.source
         icon: peek.icon
         picture: peek.kind === "image"
@@ -289,7 +290,7 @@ ApplicationWindow {
     // Filled only while open: browsing with the panel closed reads nothing
     Binding { target: sidePanel; property: "path"; value: peek.path; when: win.sideOpen; restoreMode: Binding.RestoreNone }
 
-    // The panel button floats in the top right corner, over the preview
+    // The panel button floats in the top right corner, over the preview; the panel opens on the left
     Rectangle {
         id: tray
         parent: frame
