@@ -67,7 +67,7 @@ ListView {
             asynchronous: true
             retainWhileLoading: true // a page drawn again keeps its old picture until the new one is ready
             readonly property real wanted: Math.min(strip.column / Math.max(1, slot.size.width) * Screen.devicePixelRatio, strip.maxDensity)
-            // Pixels per point, kept while the window or the side panel changes size: a page shown a bit smaller
+            // Pixels per point, kept while the window or the Details section changes size: a page shown a bit smaller
             // uses the sharper picture it has, and only a page grown past it is drawn again, once the size settles.
             property real density
             onWantedChanged: if (!density) density = wanted; else settle.restart()

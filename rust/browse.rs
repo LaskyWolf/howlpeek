@@ -319,7 +319,7 @@ fn list_archive(path: &Path) -> Option<Vec<Entry>> {
     })
 }
 
-/// (files, unpacked bytes) of an archive, for the side panel.
+/// (files, unpacked bytes) of an archive, for the Details section.
 pub(crate) fn archive_totals(path: &Path) -> Option<(usize, u64)> {
     let files: Vec<Entry> = list_archive(path)?.into_iter().filter(|e| !e.is_dir).collect();
     Some((files.len(), files.iter().filter_map(|e| e.size).sum()))

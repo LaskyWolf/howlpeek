@@ -10,10 +10,10 @@ import com.howlpeek
 Item {
     id: view
     property string path
-    property bool folder // a folder of pictures: the rail offers the way back to the folder view
+    property bool folder // a folder of pictures: the toolbar offers the way back to the folder view
     signal back
     readonly property string failure: comic.error ? "This comic can't be read. " + comic.error : ""
-    readonly property string status: comic.loading ? "unpacking…" : "" // for the window's info line
+    readonly property string status: comic.loading ? "unpacking…" : "" // for the window's header
 
     Comic { id: comic }
     onPathChanged: comic.load(path)
@@ -25,7 +25,7 @@ Item {
         const ratios = pages.map(p => p[2] / p[1]).sort((a, b) => a - b)
         return ratios.length > 0 && ratios[Math.floor(ratios.length / 2)] > 2.2
     }
-    property string chosen // "book" or "strip" once you pick one in the rail; until then the pages' shape decides
+    property string chosen // "book" or "strip" once you pick one in the toolbar; until then the pages' shape decides
     readonly property string layout: chosen || (tall ? "strip" : "book")
     readonly property Item shown: layout === "book" ? book : strip
 
@@ -55,39 +55,24 @@ Item {
         id: bar
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 4
-        anchors.leftMargin: 48 // room for the floating side-panel button
-        anchors.rightMargin: 12
         spacing: 2
-        Label {
-            Layout.fillWidth: true
-            text: view.shown.label
-            elide: Text.ElideRight
-            enabled: false // dimmed: information, not a control
-        }
         Tool { visible: view.folder; name: "folder"; label: "Folder"; tip: "Back to the folder"; onClicked: view.back() }
-        Tool { name: "view-pages-facing"; label: "Book"; tip: "Two pages side by side, turned like paper (B)"; checked: view.layout === "book"; onClicked: view.setLayout("book") }
-        Tool { name: "view-pages-continuous"; label: "Webtoon"; tip: "One strip with no gaps (W)"; checked: view.layout === "strip"; onClicked: view.setLayout("strip") }
+        Tool { name: "book-open"; label: "Book"; tip: "Two pages side by side, turned like paper (B)"; on: view.layout === "book"; onClicked: view.setLayout("book") }
+        Tool { name: "gallery-vertical"; label: "Webtoon"; tip: "One strip with no gaps (W)"; on: view.layout === "strip"; onClicked: view.setLayout("strip") }
+        Item { Layout.fillWidth: true }
+        Label {
+            Layout.rightMargin: 8
+            text: view.shown.label
+            opacity: 0.75
+        }
         Tool { visible: view.layout === "strip"; name: "zoom-out"; tip: "Narrower (Ctrl+wheel)"; onClicked: strip.setZoom(1 / 1.15) }
         Tool { visible: view.layout === "strip"; name: "zoom-in"; tip: "Wider (Ctrl+wheel)"; onClicked: strip.setZoom(1.15) }
-    }
-
-    component Tool: ToolButton {
-        property string name
-        property string tip
-        property string label
-        icon.name: name
-        text: label
-        display: label ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
-        focusPolicy: Qt.NoFocus
-        ToolTip.visible: hovered
-        ToolTip.text: tip
     }
 
     Book {
         id: book
         anchors.fill: parent
-        anchors.topMargin: bar.height + 8
+        anchors.topMargin: bar.height + 12
         visible: view.layout === "book"
         pageCount: view.pages.length
         pageSize: page => Qt.size(view.pages[page][1], view.pages[page][2])
@@ -97,7 +82,7 @@ Item {
     Strip {
         id: strip
         anchors.fill: parent
-        anchors.topMargin: bar.height + 8
+        anchors.topMargin: bar.height + 12
         visible: view.layout === "strip"
         pageCount: book.pageCount
         pageSize: book.pageSize

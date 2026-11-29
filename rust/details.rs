@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Backend of the side panel's details page: everything HowlPeek knows about the file.
+//! Backend of the Details section: everything HowlPeek knows about the file.
 //! The type is told on the Qt thread; the slow reading (ffprobe, pdfinfo, archives, EXIF) runs on a worker
 //! that makes no Qt calls, and sizes and dates are put into words back on the Qt thread.
 
@@ -470,7 +470,7 @@ fn exif_rows(exif: &exif::Exif) -> Rows {
     rows
 }
 
-/// The sections as JSON for SidePanel.qml. Qt thread: sizes and dates use the locale.
+/// The sections as JSON for FileDetails.qml. Qt thread: sizes and dates use the locale.
 fn to_json(sections: &[(&str, Rows)]) -> String {
     let rows = |rows: &Rows| -> Vec<serde_json::Value> {
         rows.iter()

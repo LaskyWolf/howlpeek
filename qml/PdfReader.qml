@@ -168,7 +168,7 @@ Item {
                     // pixels per point, capped at 16 Mpx a page so deep zoom can't eat gigabytes
                     readonly property real wanted: Math.min(root.renderScale * Screen.devicePixelRatio,
                                                              Math.sqrt(16e6 / (paper.pagePointSize.width * paper.pagePointSize.height)))
-                    // Pixels per point, kept while the window or the side panel changes size: a page shown a bit smaller
+                    // Pixels per point, kept while the window or the Details section changes size: a page shown a bit smaller
                     // uses the sharper picture it has, and only a page grown past it is drawn again, once the size settles.
                     property real density
                     onWantedChanged: if (!density) density = wanted; else settle.restart()

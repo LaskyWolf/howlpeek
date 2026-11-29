@@ -9,7 +9,7 @@ Item {
     id: view
     property alias path: office.path
     property string icon
-    readonly property string status: office.loading ? "loading full preview…" : "" // for the window's info line
+    readonly property string status: office.loading ? "loading full preview…" : "" // for the window's header
 
     Office { id: office }
 

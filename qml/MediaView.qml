@@ -155,17 +155,10 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        Layout.leftMargin: 8
-        Layout.rightMargin: 8
+        Layout.topMargin: 8
         spacing: 8
 
-        ToolButton {
-            icon.name: view.playing ? "media-playback-pause" : "media-playback-start"
-            focusPolicy: Qt.NoFocus // Space and the arrows keep flipping files
-            ToolTip.visible: hovered
-            ToolTip.text: "Play / pause (K)"
-            onClicked: view.toggle()
-        }
+        Tool { name: view.playing ? "pause" : "play"; tip: "Play / pause (K)"; onClicked: view.toggle() }
         Label {
             text: view.clock(player.position)
             font.features: { "tnum": 1 } // equal-width digits: the time doesn't wobble while playing
@@ -201,14 +194,11 @@ ColumnLayout {
                 }
             }
         }
-        ToolButton {
+        Tool {
             // sliders feel linear to the ear only on a logarithmic scale
             readonly property real level: output.muted ? 0 : volume.value
-            icon.name: level === 0 ? "audio-volume-muted" : level < 0.34 ? "audio-volume-low"
-                     : level < 0.67 ? "audio-volume-medium" : "audio-volume-high"
-            focusPolicy: Qt.NoFocus
-            ToolTip.visible: hovered
-            ToolTip.text: output.muted ? "Unmute (M)" : "Mute (M)"
+            name: level === 0 ? "volume-x" : level < 0.34 ? "volume" : level < 0.67 ? "volume-1" : "volume-2"
+            tip: output.muted ? "Unmute (M)" : "Mute (M)"
             onClicked: output.muted = !output.muted
         }
         Slider {

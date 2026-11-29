@@ -10,7 +10,7 @@ import com.howlpeek
 
 Menu {
     id: menu
-    required property var win // Main.qml's window: sideOpen, note(), trash()
+    required property var win // Main.qml's window: detailsOpen, note(), trash()
     required property Peek peek
     property Item view // the preview; a text view has selectAll() and copySelection()
     readonly property bool textView: !!view && typeof view.selectAll === "function"
@@ -22,7 +22,7 @@ Menu {
     onAboutToShow: {
         apps = JSON.parse(desktop.apps(peek.path))
         // set each time: clicking a checkable item replaces a binding with its own toggle
-        sideItem.checked = win.sideOpen
+        detailsItem.checked = win.detailsOpen
         fullItem.checked = win.visibility === Window.FullScreen
         for (let i = 0; i < count; i++) {
             const item = itemAt(i)
@@ -76,7 +76,7 @@ Menu {
         onTriggered: desktop.setWallpaper(peek.path)
     }
     MenuSeparator {}
-    Entry { id: sideItem; iconName: "sidebar-expand-right"; text: "Details and Tools"; hint: "I"; checkable: true; onTriggered: win.sideOpen = !win.sideOpen }
+    Entry { id: detailsItem; iconName: "documentinfo"; text: "Details"; hint: "I"; checkable: true; onTriggered: win.detailsOpen = !win.detailsOpen }
     Entry {
         iconName: "view-fullscreen"
         text: "Full Screen"

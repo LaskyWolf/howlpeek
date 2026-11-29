@@ -16,7 +16,7 @@ Control {
 
     padding: 0
 
-    background: Rectangle { color: view.code && highlighter.background ? highlighter.background : view.palette.base }
+    background: Rectangle { radius: 10; color: view.code && highlighter.background ? highlighter.background : view.palette.base }
 
     Highlighter { id: highlighter }
 
@@ -56,7 +56,7 @@ Control {
             wrapMode: view.format === "plain" ? TextEdit.NoWrap : TextEdit.Wrap
             color: view.palette.text
             readOnly: true
-            topPadding: 48 // the first line starts below the floating side-panel button
+            padding: 14
             selectByMouse: true
             persistentSelection: true // the current match stays highlighted while typing in the find box
             activeFocusOnPress: false // keep Space and the arrow keys on the window
@@ -146,18 +146,9 @@ Control {
                 horizontalAlignment: Text.AlignRight
                 text: !field.text ? "" : finder.matches.length ? finder.matches.length + " matches" : "no matches"
             }
-            FindButton { iconName: "go-up"; tip: "Previous match (Shift+Enter)"; onClicked: finder.find(-1) }
-            FindButton { iconName: "go-down"; tip: "Next match (Enter)"; onClicked: finder.find(1) }
-            FindButton { iconName: "window-close"; tip: "Close (Esc)"; onClicked: finder.close() }
+            Tool { name: "chevron-up"; tip: "Previous match (Shift+Enter)"; onClicked: finder.find(-1) }
+            Tool { name: "chevron-down"; tip: "Next match (Enter)"; onClicked: finder.find(1) }
+            Tool { name: "x"; tip: "Close (Esc)"; onClicked: finder.close() }
         }
-    }
-
-    component FindButton: ToolButton {
-        property string iconName
-        property string tip
-        icon.name: iconName
-        focusPolicy: Qt.NoFocus
-        ToolTip.visible: hovered
-        ToolTip.text: tip
     }
 }

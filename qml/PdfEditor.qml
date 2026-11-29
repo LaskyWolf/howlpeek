@@ -21,13 +21,13 @@ FocusScope {
     readonly property var widths: [["Thin", 1.5], ["Medium", 3], ["Thick", 6]] // points; pairs, as a map would sort its names
     readonly property var sizes: [["Small", 10], ["Normal", 14], ["Large", 20], ["Huge", 28]] // points
     readonly property var tools: [
-        ["select", "edit-select", "Select and move (S) — double-click text to change it"],
-        ["rect", "draw-rectangle", "Rectangle (R) — Shift for a square"],
-        ["ellipse", "draw-ellipse", "Ellipse (O) — Shift for a circle"],
-        ["arrow", "draw-arrow", "Arrow (A)"],
-        ["pen", "draw-freehand", "Pen (P) — follows a tablet pen's pressure"],
-        ["highlight", "draw-highlight", "Highlight text (H) — drag across the words"],
-        ["text", "draw-text", "Text (T) — click to write, click a text to change it"],
+        ["select", "mouse-pointer-2", "Select and move (S) — double-click text to change it"],
+        ["rect", "square", "Rectangle (R) — Shift for a square"],
+        ["ellipse", "circle", "Ellipse (O) — Shift for a circle"],
+        ["arrow", "move-up-right", "Arrow (A)"],
+        ["pen", "pen-line", "Pen (P) — follows a tablet pen's pressure"],
+        ["highlight", "highlighter", "Highlight text (H) — drag across the words"],
+        ["text", "type", "Text (T) — click to write, click a text to change it"],
     ]
     readonly property real gap: 12 // points around and between pages
 
@@ -72,6 +72,7 @@ FocusScope {
         // everything grows with the zoom, so the same spot stays in the middle
         const middle = flick.contentY + flick.height / 2
         zoom *= factor
+        column.forceLayout() // the new height now: Flickable limits contentY to it
         flick.contentY = Math.max(middle * factor - flick.height / 2, 0)
     }
 
@@ -580,121 +581,32 @@ FocusScope {
             setTool(letter[0])
     }
 
-    property Component panelTools: Component {
-        EditPanel {
-            id: markup
-            title: "Mark up PDF"
-            subtitle: "Saved as real annotations other apps can move"
-
-            EditPanel.Heading { text: "Tools"; Layout.topMargin: 4 }
-            GridLayout {
-                Layout.fillHeight: true
-                Layout.verticalStretchFactor: 100 // the tools take the room first; the spacer below gets what they can't use
-                columns: 4
-                columnSpacing: 2
-                rowSpacing: 2
-                Repeater {
-                    model: editor.tools
-                    EditPanel.Tile {
-                        required property var modelData
-                        name: modelData[1]
-                        tip: modelData[2]
-                        checked: editor.tool === modelData[0]
-                        onClicked: editor.setTool(modelData[0])
-                    }
-                }
-            }
-            Label {
-                Layout.fillWidth: true
-                text: (editor.tools.find(t => t[0] === editor.tool)?.[2] ?? "").replace(" — ", "\n")
-                wrapMode: Text.Wrap
-                enabled: false
-            }
-
-            // Line width for shapes, text size for text, neither for the highlighter; a selection restyles too
-            readonly property var kinds: editor.selected.length ? editor.selected.map(d => d.kind) : [editor.tool]
-            EditPanel.Heading { text: editor.selected.length ? "Selected" : "Style" }
-            Label { text: "Color"; enabled: false }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 2
-                Repeater {
-                    model: editor.colors
-                    EditPanel.Swatch {
-                        current: Qt.colorEqual(editor.color, modelData)
-                        onClicked: {
-                            editor.color = modelData
-                            editor.restyle(Qt.color(modelData))
-                        }
-                    }
-                }
-            }
-            Label { text: "Line width"; enabled: false; Layout.topMargin: 4; visible: lineBox.visible }
-            ComboBox {
-                id: lineBox
-                Layout.fillWidth: true
-                model: editor.widths.map(w => w[0])
-                currentIndex: editor.widths.findIndex(w => w[1] === editor.lineWidth)
-                visible: markup.kinds.some(k => ["rect", "ellipse", "arrow", "pen"].includes(k))
-                focusPolicy: Qt.NoFocus
-                onActivated: {
-                    editor.lineWidth = editor.widths[currentIndex][1]
-                    editor.restyle(null, editor.lineWidth)
-                }
-            }
-            Label { text: "Text size"; enabled: false; Layout.topMargin: 4; visible: sizeBox.visible }
-            ComboBox {
-                id: sizeBox
-                Layout.fillWidth: true
-                model: editor.sizes.map(s => s[0])
-                currentIndex: editor.sizes.findIndex(s => s[1] === editor.textSize)
-                visible: markup.kinds.includes("text")
-                focusPolicy: Qt.NoFocus
-                onActivated: {
-                    editor.textSize = editor.sizes[currentIndex][1]
-                    editor.restyle(null, null, editor.textSize)
-                }
-            }
-
-            Item { Layout.fillHeight: true; Layout.verticalStretchFactor: 1 }
-
-            footer: [
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    EditPanel.Tile { Layout.fillHeight: false; name: "edit-undo"; text: "Undo"; tip: "Ctrl+Z"; onClicked: editor.undo() }
-                    EditPanel.Tile { Layout.fillHeight: false; name: "edit-delete"; text: "Delete"; tip: "Delete the selected drawings (Del)"; enabled: editor.selected.length > 0; onClicked: editor.deleteSelected() }
-                },
-                RowLayout {
-                    Layout.fillWidth: true
-                    Button { Layout.fillWidth: true; text: "Save as…"; icon.name: "document-save-as"; focusPolicy: Qt.NoFocus; onClicked: saveAs.open(); ToolTip.visible: hovered; ToolTip.text: "Keep the original, write a new PDF (Ctrl+Shift+S)" }
-                    Button { Layout.fillWidth: true; text: "Save"; icon.name: "document-save"; highlighted: true; focusPolicy: Qt.NoFocus; onClicked: editor.save(editor.path); ToolTip.visible: hovered; ToolTip.text: "Write the drawings into this PDF (Ctrl+S)" }
-                }
-            ]
-        }
-    }
-
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
 
-        // A slim bar: the page, zoom and Done; the drawing tools live in the side panel (EditPanel.qml)
+        // A line on top: the page, zoom and Done; the drawing tools are in a card under the pages
         RowLayout {
             Layout.fillWidth: true
-            Layout.margins: 4
-            Layout.leftMargin: 12
+            Layout.bottomMargin: 12
             spacing: 2
 
             Label {
+                text: "Mark up PDF"
+                font.pointSize: 12
+                font.bold: true
+            }
+            Label {
                 Layout.fillWidth: true
+                Layout.leftMargin: 10
                 text: `Page ${editor.page + 1} of ${editor.document.pageCount}`
                 elide: Text.ElideRight
-                enabled: false // dimmed: information, not a control
+                opacity: 0.75
             }
             Tool { name: "zoom-out"; tip: "Zoom out (Ctrl+-)"; onClicked: editor.zoomBy(1 / 1.25) }
             Tool { name: "zoom-in"; tip: "Zoom in (Ctrl++)"; onClicked: editor.zoomBy(1.25) }
-            Tool { name: "zoom-fit-width"; tip: "Fit width"; checked: editor.fitting; onClicked: editor.fit() }
-            Tool { name: "dialog-ok"; label: "Done"; tip: "Back to reading (Esc)"; onClicked: editor.done() }
+            Tool { name: "move-horizontal"; tip: "Fit width"; on: editor.fitting; onClicked: editor.fit() }
+            ActionButton { Layout.leftMargin: 8; name: "check"; label: "Done"; tip: "Back to reading (Esc)"; onClicked: editor.done() }
         }
 
         Item {
@@ -713,7 +625,14 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
                 ScrollBar.horizontal: ScrollBar {}
-                onWidthChanged: if (editor.fitting) editor.fit()
+                // a resize keeps the top of the view: the editor opens before its layout has its final size
+                onWidthChanged: {
+                    if (editor.fitting) {
+                        const top = contentY / editor.zoom
+                        editor.fit()
+                        contentY = Math.min(top * editor.zoom, Math.max(contentHeight - height, 0))
+                    }
+                }
                 onContentYChanged: ink.requestPaint()
                 onContentXChanged: ink.requestPaint()
 
@@ -807,6 +726,86 @@ FocusScope {
                 Timer { id: statusTimer; interval: 4000; onTriggered: editor.status = "" }
             }
         }
+
+        Card {
+            id: tray
+            Layout.fillWidth: true
+            Layout.topMargin: 12
+            // Line width for shapes, text size for text, neither for the highlighter; a selection restyles too
+            readonly property var kinds: editor.selected.length ? editor.selected.map(d => d.kind) : [editor.tool]
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: 12
+                Row {
+                    spacing: 2
+                    Repeater {
+                        model: editor.tools
+                        Tool {
+                            required property var modelData
+                            name: modelData[1]
+                            tip: modelData[2]
+                            on: editor.tool === modelData[0]
+                            onClicked: editor.setTool(modelData[0])
+                        }
+                    }
+                }
+                Row {
+                    Repeater {
+                        model: editor.colors
+                        Swatch {
+                            current: Qt.colorEqual(editor.color, modelData)
+                            onClicked: {
+                                editor.color = modelData
+                                editor.restyle(Qt.color(modelData))
+                            }
+                        }
+                    }
+                }
+                ComboBox {
+                    height: 40 // in line with the tools
+                    model: editor.widths.map(w => w[0])
+                    currentIndex: editor.widths.findIndex(w => w[1] === editor.lineWidth)
+                    visible: tray.kinds.some(k => ["rect", "ellipse", "arrow", "pen"].includes(k))
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Line width"
+                    onActivated: {
+                        editor.lineWidth = editor.widths[currentIndex][1]
+                        editor.restyle(null, editor.lineWidth)
+                    }
+                }
+                ComboBox {
+                    height: 40 // in line with the tools
+                    model: editor.sizes.map(s => s[0])
+                    currentIndex: editor.sizes.findIndex(s => s[1] === editor.textSize)
+                    visible: tray.kinds.includes("text")
+                    focusPolicy: Qt.NoFocus
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Text size"
+                    onActivated: {
+                        editor.textSize = editor.sizes[currentIndex][1]
+                        editor.restyle(null, null, editor.textSize)
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Tool { name: "undo-2"; tip: "Undo (Ctrl+Z)"; onClicked: editor.undo() }
+                Tool { name: "trash-2"; tip: "Delete the selected drawings (Del)"; enabled: editor.selected.length > 0; onClicked: editor.deleteSelected() }
+                Label {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    text: editor.tools.find(t => t[0] === editor.tool)?.[2] ?? ""
+                    elide: Text.ElideRight
+                    opacity: 0.75
+                }
+                ActionButton { name: "file-output"; label: "Save as…"; tip: "Keep the original, write a new PDF (Ctrl+Shift+S)"; onClicked: saveAs.open() }
+                ActionButton { name: "save"; label: "Save"; tip: "Write the drawings into this PDF (Ctrl+S)"; highlighted: true; onClicked: editor.save(editor.path) }
+            }
+        }
     }
 
     Component {
@@ -871,28 +870,5 @@ FocusScope {
             editor.forceActiveFocus()
         }
         onRejected: editor.forceActiveFocus()
-    }
-
-    component Tool: ToolButton {
-        property string name
-        property string tip
-        property string label
-        icon.name: name
-        text: label
-        display: label ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
-        focusPolicy: Qt.NoFocus
-        ToolTip.visible: hovered
-        ToolTip.text: tip
-    }
-
-    component Separator: Item {
-        width: 9
-        height: 32
-        Rectangle {
-            anchors.centerIn: parent
-            width: 1
-            height: 20
-            color: Qt.alpha(palette.windowText, 0.2)
-        }
     }
 }

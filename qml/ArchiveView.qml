@@ -36,8 +36,7 @@ ColumnLayout {
 
     Label {
         Layout.fillWidth: true
-        Layout.margins: 8
-        Layout.leftMargin: 48 // room for the floating side-panel button
+        Layout.bottomMargin: 12
         text: archive.summary
         elide: Text.ElideRight
     }

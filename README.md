@@ -46,7 +46,7 @@ Inside a preview:
 | Space or Q | Close |
 | Left, Right, Up, Down | Previous or next file |
 | Return | Open with the default app |
-| I or C | Details and tools panel |
+| I or C | Details section |
 | Ctrl+C, Ctrl+Shift+C | Copy file, copy path |
 | F2, Delete | Rename, move to trash |
 | F11 | Full screen |

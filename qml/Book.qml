@@ -236,7 +236,7 @@ Item {
             // picture pixels per page unit, capped at 16 Mpx a page like the reader
             readonly property real wanted: Math.min(book.scale * Screen.devicePixelRatio, book.maxDensity,
                                                      Math.sqrt(16e6 / Math.max(1, slot.points.width * slot.points.height)))
-            // Pixels per point, kept while the window or the side panel changes size: a page shown a bit smaller
+            // Pixels per point, kept while the window or the Details section changes size: a page shown a bit smaller
             // uses the sharper picture it has, and only a page grown past it is drawn again, once the size settles.
             property real density
             onWantedChanged: if (!density) density = wanted; else settle.restart()

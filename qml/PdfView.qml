@@ -14,7 +14,6 @@ ColumnLayout {
     property string fit: "width" // "width", "page", or "" once you zoom by hand
     readonly property var found: reader.searchModel
     property bool editing
-    readonly property Component panelTools: editing ? editor.item?.panelTools ?? null : null // the editor's tools, for the side panel
     // "pages", "book" or "strip": how the pages are laid out; the editor always shows pages
     readonly property string layout: editing ? "pages" : settings.strip ? "strip" : settings.book ? "book" : "pages"
     readonly property Item shown: ({ pages: reader, book: book, strip: strip })[layout]
@@ -141,26 +140,26 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        Layout.margins: 4
-        Layout.leftMargin: 48 // room for the floating side-panel button
+        Layout.bottomMargin: 12
         spacing: 2
         visible: !view.editing
 
-        Label {
-            text: view.shown.label ?? (doc.pageCount > 0 ? `Page ${reader.currentPage + 1} of ${doc.pageCount}` : "")
-            enabled: false // dimmed: information, not a control
-        }
+        Tool { name: "search"; label: "Find"; roomy: view.width > 720; tip: "Find (Ctrl+F)"; onClicked: searchBar.open() }
+        Tool { name: "book-open"; label: "Book"; roomy: view.width > 720; tip: "Two pages side by side, like a book (B)"; on: view.layout === "book"; onClicked: view.setLayout(view.layout === "book" ? "pages" : "book") }
+        Tool { name: "gallery-vertical"; label: "Webtoon"; roomy: view.width > 720; tip: "One strip with no gaps between pages (W)"; on: view.layout === "strip"; onClicked: view.setLayout(view.layout === "strip" ? "pages" : "strip") }
+        Tool { name: "pencil"; label: "Edit"; roomy: view.width > 720; tip: "Draw shapes, highlight and write text on the pages (E)"; onClicked: view.setEditing(true) }
+        Tool { name: "copy"; tip: "Copy the selected text (Ctrl+C)"; label: "Copy"; roomy: view.width > 720; visible: reader.selectedText !== ""; onClicked: view.copy() }
         Item { Layout.fillWidth: true }
-        Tool { name: "edit-copy"; tip: "Copy the selected text (Ctrl+C)"; label: "Copy"; visible: reader.selectedText !== ""; onClicked: view.copy() }
-        Tool { name: "edit-find"; tip: "Find (Ctrl+F)"; onClicked: searchBar.open() }
-        Tool { name: "document-edit"; label: "Edit"; tip: "Draw shapes, highlight and write text on the pages (E)"; onClicked: view.setEditing(true) }
-        Tool { name: "view-pages-facing"; label: "Book"; tip: "Two pages side by side, like a book (B)"; checked: view.layout === "book"; onClicked: view.setLayout(view.layout === "book" ? "pages" : "book") }
-        Tool { name: "view-pages-continuous"; label: "Webtoon"; tip: "One strip with no gaps between pages (W)"; checked: view.layout === "strip"; onClicked: view.setLayout(view.layout === "strip" ? "pages" : "strip") }
+        Label {
+            Layout.rightMargin: 8
+            text: view.shown.label ?? (doc.pageCount > 0 ? `Page ${reader.currentPage + 1} of ${doc.pageCount}` : "")
+            opacity: 0.75
+        }
         // The book always fits a whole spread to the window; the strip's zoom makes its column wider
         Tool { name: "zoom-out"; tip: view.layout === "strip" ? "Narrower (Ctrl+wheel)" : "Zoom out (Ctrl+-)"; visible: view.layout !== "book"; onClicked: view.layout === "strip" ? strip.setZoom(1 / 1.15) : view.zoom(1 / 1.25) }
         Tool { name: "zoom-in"; tip: view.layout === "strip" ? "Wider (Ctrl+wheel)" : "Zoom in (Ctrl++)"; visible: view.layout !== "book"; onClicked: view.layout === "strip" ? strip.setZoom(1.15) : view.zoom(1.25) }
-        Tool { name: "zoom-fit-width"; tip: "Fit width"; visible: view.layout === "pages"; checked: view.fit === "width"; onClicked: view.fit = "width" }
-        Tool { name: "zoom-fit-best"; tip: "Fit page"; visible: view.layout === "pages"; checked: view.fit === "page"; onClicked: view.fit = "page" }
+        Tool { name: "move-horizontal"; tip: "Fit width"; visible: view.layout === "pages"; on: view.fit === "width"; onClicked: view.fit = "width" }
+        Tool { name: "maximize"; tip: "Fit page"; visible: view.layout === "pages"; on: view.fit === "page"; onClicked: view.fit = "page" }
     }
 
     Loader {
@@ -270,22 +269,10 @@ ColumnLayout {
                     text: !field.text ? "" : view.found.currentResult >= 0 && view.found.count > 0
                         ? `${view.found.currentResult + 1} of ${view.found.count}` : `${view.found.count} matches`
                 }
-                Tool { name: "go-up"; tip: "Previous match (Shift+Enter)"; onClicked: view.step(-1) }
-                Tool { name: "go-down"; tip: "Next match (Enter)"; onClicked: view.step(1) }
-                Tool { name: "window-close"; tip: "Close (Esc)"; onClicked: searchBar.close() }
+                Tool { name: "chevron-up"; tip: "Previous match (Shift+Enter)"; onClicked: view.step(-1) }
+                Tool { name: "chevron-down"; tip: "Next match (Enter)"; onClicked: view.step(1) }
+                Tool { name: "x"; tip: "Close (Esc)"; onClicked: searchBar.close() }
             }
         }
-    }
-
-    component Tool: ToolButton {
-        property string name
-        property string tip
-        property string label
-        icon.name: name
-        text: label
-        display: label ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
-        focusPolicy: Qt.NoFocus
-        ToolTip.visible: hovered
-        ToolTip.text: tip
     }
 }

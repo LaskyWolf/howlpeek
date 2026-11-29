@@ -13,8 +13,7 @@ ColumnLayout {
     property url source
     property int revision // goes up when the editor saved over the file: the picture is read again
     property bool editing
-    readonly property Component panelTools: editing ? editor.item?.panelTools ?? null : null // the editor's tools, for the side panel
-    readonly property string status: editing ? editor.item?.status ?? "" : "" // for the window's info line
+    readonly property string status: editing ? editor.item?.status ?? "" : "" // for the window's header
     // Why the picture can't be shown ("" when it can): the window says it in place of the preview
     readonly property string failure: image.status === Image.Error ? "The picture is damaged or in a format that can't be read." : ""
     property string path // the file: the cut-out is saved next to it, the found text is cached by it
@@ -28,6 +27,7 @@ ColumnLayout {
     // For the window, which fits itself to a new file: the picture at 100%, and the area that shows it
     readonly property size natural: image.status === Image.Ready ? Qt.size(flick.shownWidth, flick.shownHeight) : Qt.size(0, 0)
     readonly property Item stage: flick
+    readonly property bool roomy: width > 780 || !picked && !(mode === "text" && lines.length > 0) // room for the tools' names
     spacing: 0
 
     ImageTools { id: tools }
@@ -117,29 +117,31 @@ ColumnLayout {
     RowLayout {
         visible: !view.editing
         Layout.fillWidth: true
-        Layout.margins: 4
-        Layout.leftMargin: 48 // room for the floating side-panel button
+        Layout.bottomMargin: 12
         spacing: 2
 
         Tool {
             id: subjectButton
-            name: "tools-wizard"
+            name: "focus"
             label: "Subject"
+            roomy: view.roomy
             tip: view.ai ? "Pick a subject: click what to keep (S)" : "Install onnxruntime-cpu to pick subjects"
-            checked: view.mode === "subject"
+            on: view.mode === "subject"
             enabled: image.frameCount <= 1 // an animation's frames move under the mask
             onClicked: view.toggle("subject")
         }
         Tool {
-            name: "edit-select-text"
+            name: "type"
             label: "Text"
+            roomy: view.roomy
             tip: view.ai ? "Find text in this image, then click it to copy (T)" : "Install onnxruntime-cpu to find text"
-            checked: view.mode === "text"
+            on: view.mode === "text"
             onClicked: view.toggle("text")
         }
         Tool {
-            name: "document-edit"
+            name: "pencil"
             label: "Edit"
+            roomy: view.roomy
             tip: view.editable ? "Crop, straighten, resize, colors, red eye, annotate (E)" : "Animations can't be edited"
             enabled: view.editable
             onClicked: view.setEditing(true)
@@ -167,10 +169,10 @@ ColumnLayout {
             Timer { id: refit; interval: 60; onTriggered: tools.pick(0, 0, "reach", reach.value) } // slider moves come fast: redo the mask once
         }
         Label { text: "More"; enabled: false; visible: view.picked }
-        Tool { name: "edit-copy"; label: "Copy"; tip: "Copy the subject (Ctrl+C)"; visible: view.picked; onClicked: tools.copySubject() }
-        Tool { name: "document-save"; label: "Save"; tip: "Save the subject as a PNG next to the picture"; visible: view.picked && view.path !== ""; onClicked: tools.saveSubject(view.path) }
+        Tool { name: "copy"; label: "Copy"; tip: "Copy the subject (Ctrl+C)"; visible: view.picked; onClicked: tools.copySubject() }
+        Tool { name: "save"; label: "Save"; tip: "Save the subject as a PNG next to the picture"; visible: view.picked && view.path !== ""; onClicked: tools.saveSubject(view.path) }
         Tool {
-            name: "edit-copy"
+            name: "copy"
             label: "Copy all"
             tip: "Copy all the text found"
             visible: view.mode === "text" && view.lines.length > 0
@@ -180,43 +182,28 @@ ColumnLayout {
                 tools.status = "Text copied"
             }
         }
-        Tool { name: "object-rotate-left"; tip: "Turn left (Ctrl+L)"; onClicked: view.turn -= 90 }
-        Tool { name: "object-rotate-right"; tip: "Turn right (Ctrl+R)"; onClicked: view.turn += 90 }
+        Tool { name: "rotate-ccw"; tip: "Turn left (Ctrl+L)"; onClicked: view.turn -= 90 }
+        Tool { name: "rotate-cw"; tip: "Turn right (Ctrl+R)"; onClicked: view.turn += 90 }
 
-        // Zoom as one block: [ − | 100% | + ]. The percentage switches between fitting the window and actual size.
-        Rectangle {
-            implicitWidth: zoomRow.implicitWidth + 2
-            implicitHeight: zoomRow.implicitHeight + 2
-            radius: 5
-            color: "transparent"
-            border.color: Qt.alpha(palette.windowText, 0.2)
-            RowLayout {
-                id: zoomRow
-                anchors.centerIn: parent
-                spacing: 0
-                Tool { name: "list-remove"; tip: "Zoom out (-)"; onClicked: flick.zoomAt(1 / 1.25, flick.width / 2, flick.height / 2) }
-                Divider {}
-                ToolButton {
-                    implicitWidth: 58 // room for "3200%": the block keeps its size while you zoom
-                    text: Math.round(flick.scale * 100) + "%"
-                    font.features: { "tnum": 1 } // digits of equal width: the number doesn't wobble
-                    focusPolicy: Qt.NoFocus
-                    ToolTip.visible: hovered
-                    ToolTip.text: flick.zoom === 0 ? "Actual size (1)" : "Fit window (0)"
-                    onClicked: flick.zoom = flick.zoom === 0 ? 1 : 0
-                }
-                Divider {}
-                Tool { name: "list-add"; tip: "Zoom in (+)"; onClicked: flick.zoomAt(1.25, flick.width / 2, flick.height / 2) }
+        Tool { name: "minus"; tip: "Zoom out (-)"; onClicked: flick.zoomAt(1 / 1.25, flick.width / 2, flick.height / 2) }
+        AbstractButton { // switches between fitting the window and actual size
+            id: percent
+            implicitWidth: 58 // room for "3200%": the toolbar keeps its place while you zoom
+            implicitHeight: 40
+            focusPolicy: Qt.NoFocus
+            text: Math.round(flick.scale * 100) + "%"
+            ToolTip.visible: hovered
+            ToolTip.text: flick.zoom === 0 ? "Actual size (1)" : "Fit window (0)"
+            onClicked: flick.zoom = flick.zoom === 0 ? 1 : 0
+            background: Rectangle { radius: 8; color: Qt.alpha(percent.palette.windowText, percent.hovered ? 0.08 : 0) }
+            contentItem: Label {
+                text: percent.text
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                font.features: { "tnum": 1 } // digits of equal width: the number doesn't wobble
             }
         }
-    }
-
-    component Divider: Rectangle {
-        implicitWidth: 1
-        Layout.fillHeight: true
-        Layout.topMargin: 6
-        Layout.bottomMargin: 6
-        color: Qt.alpha(palette.windowText, 0.2)
+        Tool { name: "plus"; tip: "Zoom in (+)"; onClicked: flick.zoomAt(1.25, flick.width / 2, flick.height / 2) }
     }
 
     Flickable {
@@ -387,7 +374,7 @@ ColumnLayout {
             }
             Tool {
                 Layout.alignment: Qt.AlignTop
-                name: "edit-copy"
+                name: "copy"
                 label: "Copy"
                 tip: "Copy this text (Ctrl+C)"
                 onClicked: {
@@ -396,17 +383,5 @@ ColumnLayout {
                 }
             }
         }
-    }
-
-    component Tool: ToolButton {
-        property string name
-        property string tip
-        property string label
-        icon.name: name
-        text: label
-        display: label && view.width > 820 ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly // a narrow window keeps the icons
-        focusPolicy: Qt.NoFocus
-        ToolTip.visible: hovered
-        ToolTip.text: tip
     }
 }

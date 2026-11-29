@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Backend of the side panel's tools page: what the file can be converted into, and the conversion.
+//! Backend of the Details section's Tools card: what the file can be converted into, and the conversion.
 //! Results land next to the original under a free name; nothing is ever overwritten.
 //! Conversions run on worker threads and are not cancelled when you flip to another file:
 //! the result is only dropped from the page.

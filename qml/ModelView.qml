@@ -62,8 +62,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        Layout.margins: 4
-        Layout.leftMargin: 48 // room for the floating side-panel button
+        Layout.bottomMargin: 12
         spacing: 2
 
         Label {
@@ -84,16 +83,16 @@ ColumnLayout {
         }
         Tool {
             visible: view.timelines.length > 0
-            name: view.playing ? "media-playback-pause" : "media-playback-start"
+            name: view.playing ? "pause" : "play"
             label: view.playing ? "Pause" : "Play"
             tip: (view.playing ? "Pause" : "Play") + " the animation (P)"
             onClicked: view.play(!view.playing)
         }
-        Tool { name: "zoom-fit-best"; label: "Recenter"; tip: "Back to the starting view (Home)"; onClicked: view.recenter() }
-        Tool { name: "transform-move"; label: "Fly"; tip: "Walk inside the model"; checked: view.flying; onClicked: view.flying = !view.flying }
-        Tool { name: "draw-polyline"; label: "Wireframe"; tip: "Show the triangles"; checked: view.wireframe; onClicked: view.wireframe = !view.wireframe }
-        Tool { name: "object-rotate-right"; label: "Spin"; tip: "Turn the model slowly"; checked: view.spin; onClicked: view.spin = !view.spin }
-        Tool { name: "view-grid"; label: "Grid"; tip: "Floor grid"; checked: view.grid; onClicked: view.grid = !view.grid }
+        Tool { name: "locate-fixed"; roomy: view.width > 860; label: "Recenter"; tip: "Back to the starting view (Home)"; onClicked: view.recenter() }
+        Tool { name: "plane"; roomy: view.width > 860; label: "Fly"; tip: "Walk inside the model"; on: view.flying; onClicked: view.flying = !view.flying }
+        Tool { name: "box"; roomy: view.width > 860; label: "Wireframe"; tip: "Show the triangles"; on: view.wireframe; onClicked: view.wireframe = !view.wireframe }
+        Tool { name: "rotate-3d"; roomy: view.width > 860; label: "Spin"; tip: "Turn the model slowly"; on: view.spin; onClicked: view.spin = !view.spin }
+        Tool { name: "grid-3x3"; roomy: view.width > 860; label: "Grid"; tip: "Floor grid"; on: view.grid; onClicked: view.grid = !view.grid }
     }
 
     Item {
@@ -312,17 +311,5 @@ ColumnLayout {
         camera.clipFar = radius * 100
         baseSpeed = radius / 150 // fly speed relative to model size
         gridStep = Math.pow(10, Math.floor(Math.log10(radius))) // 1 m lines for a 1-5 m model
-    }
-
-    component Tool: ToolButton {
-        property string name
-        property string tip
-        property string label
-        icon.name: name
-        text: label
-        display: label ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
-        focusPolicy: Qt.NoFocus
-        ToolTip.visible: hovered
-        ToolTip.text: tip
     }
 }

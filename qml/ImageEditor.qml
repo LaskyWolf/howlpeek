@@ -127,146 +127,111 @@ FocusScope {
     }
 
     // ---------------------------------------------------------------- the tools
-    // A slim bar on top says what is shown and leaves; the tools live in the side panel (EditPanel.qml).
+    // A line on top says what is shown and leaves; the tools are in a card under the picture: what to do,
+    // the options of the one in use, and the buttons that end it.
 
     RowLayout {
         id: bars
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 4
-        anchors.leftMargin: 12
-        spacing: 2
+        spacing: 12
+        Label {
+            text: "Edit picture"
+            font.pointSize: 12
+            font.bold: true
+        }
         Label {
             Layout.fillWidth: true
-            text: editor.status || `${edit.width} × ${edit.height} px` + (edit.dirty ? "  ·  edited" : "")
+            text: `${edit.width} × ${edit.height} px` + (edit.dirty ? "  ·  edited" : "")
             elide: Text.ElideRight
-            enabled: false // dimmed: information, not a control
+            opacity: 0.75
         }
-        Tool { name: "dialog-ok"; label: "Done"; tip: "Back to viewing (Esc)"; onClicked: editor.done() }
+        ActionButton { name: "check"; label: "Done"; tip: "Back to viewing (Esc)"; onClicked: editor.done() }
     }
 
-    readonly property var modes: [["crop", "transform-crop", "Crop", "Cut away the edges"],
-        ["straighten", "rotation-allowed", "Straighten", "Level a tilted horizon"],
-        ["resize", "transform-scale", "Resize", "Change the size in pixels"],
-        ["adjust", "color-management", "Adjust", "Brightness, contrast, saturation, gamma"],
-        ["redeye", "redeyes", "Red eye", "Drag a box around each red eye"],
-        ["annotate", "draw-freehand", "Annotate", "Arrows, shapes, text, numbers, blur"]]
+    readonly property var modes: [["crop", "crop", "Crop", "Cut away the edges"],
+        ["straighten", "triangle-right", "Straighten", "Level a tilted horizon"],
+        ["resize", "scaling", "Resize", "Change the size in pixels"],
+        ["adjust", "sliders-vertical", "Adjust", "Brightness, contrast, saturation, gamma"],
+        ["redeye", "eye", "Red eye", "Drag a box around each red eye"],
+        ["annotate", "pen-line", "Annotate", "Arrows, shapes, text, numbers, blur"]]
 
-    property Component panelTools: Component {
-        EditPanel {
-            title: "Edit picture"
-            subtitle: `${edit.width} × ${edit.height} px` + (edit.dirty ? "  ·  edited" : "")
+    Card {
+        id: tray
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
 
-            EditPanel.Heading { text: "Turn and flip"; Layout.topMargin: 4 }
-            RowLayout {
-                Layout.fillHeight: true
-                Layout.verticalStretchFactor: 100 // the tools take the room first; the spacer below gets what they can't use
-                spacing: 2
-                EditPanel.Tile { name: "object-rotate-left"; text: "Left"; brief: true; tip: "Turn left"; onClicked: { editor.cancel(); edit.rotate(-1) } }
-                EditPanel.Tile { name: "object-rotate-right"; text: "Right"; brief: true; tip: "Turn right"; onClicked: { editor.cancel(); edit.rotate(1) } }
-                EditPanel.Tile { name: "object-flip-horizontal"; text: "Mirror"; brief: true; tip: "Mirror: left becomes right"; onClicked: { editor.cancel(); edit.mirror() } }
-                EditPanel.Tile { name: "object-flip-vertical"; text: "Flip"; brief: true; tip: "Flip: top becomes bottom"; onClicked: { editor.cancel(); edit.flip() } }
-            }
-
-            EditPanel.Heading { text: "Tools" }
-            GridLayout {
-                Layout.fillHeight: true
-                Layout.verticalStretchFactor: 100 // the tools take the room first; the spacer below gets what they can't use
-                columns: 2
-                columnSpacing: 2
-                rowSpacing: 2
-                Repeater {
-                    model: editor.modes
-                    EditPanel.Tile {
-                        required property var modelData
-                        name: modelData[1]
-                        text: modelData[2]
-                        tip: modelData[3]
-                        checked: editor.mode === modelData[0]
-                        onClicked: editor.setMode(modelData[0])
-                    }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: editor.width > 800 ? 6 : 3
+            uniformCellWidths: true
+            columnSpacing: 4
+            rowSpacing: 4
+            Repeater {
+                model: editor.modes
+                Tool {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    name: modelData[1]
+                    label: modelData[2]
+                    tip: modelData[3]
+                    on: editor.mode === modelData[0]
+                    onClicked: editor.setMode(modelData[0])
                 }
             }
+        }
 
-            // The tool in use: its options, then Apply and Cancel
-            EditPanel.Heading { visible: editor.mode !== ""; text: editor.modes.find(m => m[0] === editor.mode)?.[2] ?? "" }
-            Loader {
-                Layout.fillWidth: true
-                Layout.fillHeight: item?.grows ?? false // a tool grid in the options grows like the others
-                sourceComponent: ({ crop: cropOptions, straighten: straightenOptions, resize: resizeOptions, adjust: adjustOptions,
-                                    redeye: redeyeOptions, annotate: annotateOptions })[editor.mode] ?? null
-            }
-            RowLayout {
-                Layout.topMargin: 8
-                visible: editor.mode !== ""
-                Button {
-                    Layout.fillWidth: true
-                    visible: editor.mode !== "redeye"
-                    text: "Apply"
-                    icon.name: "dialog-ok-apply"
-                    highlighted: true
-                    focusPolicy: Qt.NoFocus
-                    onClicked: editor.apply()
-                }
-                Button {
-                    Layout.fillWidth: true
-                    text: editor.mode === "redeye" ? "Close" : "Cancel"
-                    icon.name: "dialog-cancel"
-                    focusPolicy: Qt.NoFocus
-                    onClicked: editor.cancel()
-                }
-            }
+        Loader {
+            Layout.fillWidth: true
+            visible: editor.mode !== ""
+            sourceComponent: ({ crop: cropOptions, straighten: straightenOptions, resize: resizeOptions, adjust: adjustOptions,
+                                redeye: redeyeOptions, annotate: annotateOptions })[editor.mode] ?? null
+        }
 
-            Item { Layout.fillHeight: true; Layout.verticalStretchFactor: 1 }
-
-            footer: [
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    EditPanel.Tile { Layout.fillHeight: false; name: "edit-undo"; text: "Undo"; tip: "Ctrl+Z"; enabled: edit.canUndo || annotate.shapes.length > 0; onClicked: editor.undo() }
-                    EditPanel.Tile { Layout.fillHeight: false; name: "edit-redo"; text: "Redo"; tip: "Ctrl+Shift+Z"; enabled: edit.canRedo; onClicked: editor.redo() }
-                },
-                RowLayout {
-                    Layout.fillWidth: true
-                    Button { Layout.fillWidth: true; text: "Save as…"; icon.name: "document-save-as"; focusPolicy: Qt.NoFocus; onClicked: saveAs.open(); ToolTip.visible: hovered; ToolTip.text: "Keep the original, write a copy (Ctrl+Shift+S)" }
-                    Button { Layout.fillWidth: true; text: "Save"; icon.name: "document-save"; highlighted: edit.dirty; enabled: edit.dirty; focusPolicy: Qt.NoFocus; onClicked: editor.save(editor.path); ToolTip.visible: hovered; ToolTip.text: "Write over the picture (Ctrl+S)" }
-                }
-            ]
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 4
+            Tool { name: "rotate-ccw"; tip: "Turn left"; onClicked: { editor.cancel(); edit.rotate(-1) } }
+            Tool { name: "rotate-cw"; tip: "Turn right"; onClicked: { editor.cancel(); edit.rotate(1) } }
+            Tool { name: "flip-horizontal-2"; tip: "Mirror: left becomes right"; onClicked: { editor.cancel(); edit.mirror() } }
+            Tool { name: "flip-vertical-2"; tip: "Flip: top becomes bottom"; onClicked: { editor.cancel(); edit.flip() } }
+            Item { implicitWidth: 12 }
+            Tool { name: "undo-2"; tip: "Undo (Ctrl+Z)"; enabled: edit.canUndo || annotate.shapes.length > 0; onClicked: editor.undo() }
+            Tool { name: "redo-2"; tip: "Redo (Ctrl+Shift+Z)"; enabled: edit.canRedo; onClicked: editor.redo() }
+            Item { Layout.fillWidth: true }
+            // A tool in use is ended first; then the picture can be saved
+            ActionButton { visible: editor.mode !== ""; name: "x"; label: editor.mode === "redeye" ? "Close" : "Cancel"; onClicked: editor.cancel() }
+            ActionButton { visible: editor.mode !== "" && editor.mode !== "redeye"; name: "check"; label: "Apply"; tip: "Return"; highlighted: true; onClicked: editor.apply() }
+            ActionButton { visible: editor.mode === ""; name: "file-output"; label: "Save as…"; tip: "Keep the original, write a copy (Ctrl+Shift+S)"; onClicked: saveAs.open() }
+            ActionButton { visible: editor.mode === ""; name: "save"; label: "Save"; tip: "Write over the picture (Ctrl+S)"; highlighted: edit.dirty; enabled: edit.dirty; onClicked: editor.save(editor.path) }
         }
     }
 
     Component {
         id: cropOptions
-        ColumnLayout {
-            spacing: 6
-            Label { text: "Shape"; enabled: false }
-            RowLayout {
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: crop.ratios.map(r => r[0])
-                    currentIndex: crop.ratioIndex
-                    focusPolicy: Qt.NoFocus
-                    onActivated: index => crop.setRatio(index, crop.portrait)
-                }
-                EditPanel.Tile {
-                    Layout.fillWidth: false
-                    enabled: crop.ratioIndex > 1
-                    name: "object-rotate-right"
-                    tip: crop.portrait ? "Make it landscape" : "Make it portrait"
-                    onClicked: crop.setRatio(crop.ratioIndex, !crop.portrait)
-                }
+        RowLayout {
+            spacing: 8
+            ComboBox {
+                model: crop.ratios.map(r => r[0])
+                currentIndex: crop.ratioIndex
+                focusPolicy: Qt.NoFocus
+                onActivated: index => crop.setRatio(index, crop.portrait)
             }
-            Label { text: `${Math.round(crop.area.width)} × ${Math.round(crop.area.height)} px · drag the frame or its handles`; enabled: false; wrapMode: Text.Wrap; Layout.fillWidth: true }
+            Tool {
+                enabled: crop.ratioIndex > 1
+                name: "rotate-cw"
+                tip: crop.portrait ? "Make it landscape" : "Make it portrait"
+                onClicked: crop.setRatio(crop.ratioIndex, !crop.portrait)
+            }
+            Label { text: `${Math.round(crop.area.width)} × ${Math.round(crop.area.height)} px · drag the frame or its handles`; opacity: 0.75; elide: Text.ElideRight; Layout.fillWidth: true }
         }
     }
     Component {
         id: straightenOptions
-        ColumnLayout {
-            spacing: 2
-            RowLayout {
-                Label { text: "Angle"; enabled: false; Layout.fillWidth: true }
-                Label { text: straighten.angle.toFixed(1) + "°"; font.features: { "tnum": 1 } }
-            }
+        RowLayout {
+            spacing: 8
+            Label { text: "Angle"; opacity: 0.75 }
             Slider {
                 Layout.fillWidth: true
                 from: -45
@@ -275,22 +240,26 @@ FocusScope {
                 focusPolicy: Qt.NoFocus
                 onMoved: straighten.angle = value
             }
-            Label { text: "Line the horizon up with the grid."; enabled: false; wrapMode: Text.Wrap; Layout.fillWidth: true }
+            Label { text: straighten.angle.toFixed(1) + "°"; font.features: { "tnum": 1 }; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: 48 }
         }
     }
     Component {
         id: resizeOptions
-        GridLayout {
-            columns: 2
-            columnSpacing: 8
-            Label { text: "Width"; enabled: false }
-            SpinBox { Layout.fillWidth: true; from: 1; to: 30000; value: resize.w; editable: true; onValueModified: resize.setWidth(value) }
-            Label { text: "Height"; enabled: false }
-            SpinBox { Layout.fillWidth: true; from: 1; to: 30000; value: resize.h; editable: true; onValueModified: resize.setHeight(value) }
-            CheckBox { Layout.columnSpan: 2; text: "Keep the proportions"; checked: resize.locked; focusPolicy: Qt.NoFocus; onToggled: resize.locked = checked }
-            Label { text: "Scale"; enabled: false }
+        Flow {
+            spacing: 8
+            Row {
+                id: sizes
+                spacing: 8
+                Label { text: "Width"; opacity: 0.75; anchors.verticalCenter: parent.verticalCenter }
+                SpinBox { from: 1; to: 30000; value: resize.w; editable: true; onValueModified: resize.setWidth(value) }
+            }
+            Row {
+                spacing: 8
+                Label { text: "Height"; opacity: 0.75; anchors.verticalCenter: parent.verticalCenter }
+                SpinBox { from: 1; to: 30000; value: resize.h; editable: true; onValueModified: resize.setHeight(value) }
+            }
+            CheckBox { height: sizes.height; text: "Keep the proportions"; checked: resize.locked; focusPolicy: Qt.NoFocus; onToggled: resize.locked = checked }
             ComboBox {
-                Layout.fillWidth: true
                 model: ["25%", "50%", "75%", "150%", "200%"]
                 displayText: "Pick a size…"
                 focusPolicy: Qt.NoFocus
@@ -300,73 +269,72 @@ FocusScope {
     }
     Component {
         id: adjustOptions
-        ColumnLayout {
-            spacing: 2
-            Repeater {
-                model: [["Brightness", "brightness", -1, 1], ["Contrast", "contrast", -1, 1], ["Saturation", "saturation", -1, 1], ["Gamma", "gamma", 0.2, 3]]
-                ColumnLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 0
-                    RowLayout {
-                        Label { text: modelData[0]; enabled: false; Layout.fillWidth: true }
-                        Label { text: adjust[modelData[1]].toFixed(2); font.features: { "tnum": 1 } }
-                    }
-                    Slider {
+        RowLayout {
+            spacing: 12
+            GridLayout {
+                Layout.fillWidth: true
+                columns: editor.width > 800 ? 4 : 2
+                uniformCellWidths: true
+                columnSpacing: 16
+                rowSpacing: 4
+                Repeater {
+                    model: [["Brightness", "brightness", -1, 1], ["Contrast", "contrast", -1, 1], ["Saturation", "saturation", -1, 1], ["Gamma", "gamma", 0.2, 3]]
+                    ColumnLayout {
+                        required property var modelData
                         Layout.fillWidth: true
-                        from: modelData[2]
-                        to: modelData[3]
-                        value: adjust[modelData[1]]
-                        focusPolicy: Qt.NoFocus
-                        onMoved: { adjust[modelData[1]] = value; adjust.preview() }
+                        spacing: 0
+                        RowLayout {
+                            Label { text: modelData[0]; opacity: 0.75; Layout.fillWidth: true }
+                            Label { text: adjust[modelData[1]].toFixed(2); font.features: { "tnum": 1 } }
+                        }
+                        Slider {
+                            Layout.fillWidth: true
+                            from: modelData[2]
+                            to: modelData[3]
+                            value: adjust[modelData[1]]
+                            focusPolicy: Qt.NoFocus
+                            onMoved: { adjust[modelData[1]] = value; adjust.preview() }
+                        }
                     }
                 }
             }
-            EditPanel.Tile { Layout.fillWidth: false; name: "edit-reset"; text: "Reset"; tip: "Back to the start"; onClicked: { adjust.reset(); adjust.preview() } }
+            Tool { name: "list-restart"; tip: "Reset"; onClicked: { adjust.reset(); adjust.preview() } }
         }
     }
     Component {
         id: redeyeOptions
-        Label { text: "Drag a box around each red eye on the picture. Each box is fixed as you let go; Undo takes it back."; enabled: false; wrapMode: Text.Wrap }
+        Label { text: "Drag a box around each red eye on the picture. Each box is fixed as you let go; Undo takes it back."; opacity: 0.75; wrapMode: Text.Wrap }
     }
     Component {
         id: annotateOptions
-        ColumnLayout {
-            readonly property bool grows: true
-            spacing: 6
-            GridLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.verticalStretchFactor: 100 // the tools take the room first; the spacer below gets what they can't use
-                columns: 4
-                columnSpacing: 2
-                rowSpacing: 2
+        Flow {
+            spacing: 12
+            Row {
+                spacing: 2
                 Repeater {
                     model: annotate.tools
-                    EditPanel.Tile {
+                    Tool {
                         required property var modelData
                         name: modelData[1]
                         tip: modelData[2]
-                        checked: annotate.tool === modelData[0]
+                        on: annotate.tool === modelData[0]
                         onClicked: { annotate.commitTyping(); annotate.tool = modelData[0] }
                     }
                 }
             }
-            Label { text: "Color"; enabled: false; Layout.topMargin: 4 }
-            Flow {
-                Layout.fillWidth: true
-                spacing: 2
+            Row {
                 Repeater {
                     model: annotate.colors
-                    EditPanel.Swatch { current: annotate.color === modelData; onClicked: annotate.color = modelData }
+                    Swatch { current: annotate.color === modelData; onClicked: annotate.color = modelData }
                 }
             }
-            Label { text: "Width and text size"; enabled: false; Layout.topMargin: 4 }
             ComboBox {
-                Layout.fillWidth: true
+                height: 40 // in line with the tools
                 model: ["Thin", "Medium", "Thick"]
                 currentIndex: annotate.widthIndex
                 focusPolicy: Qt.NoFocus
+                ToolTip.visible: hovered
+                ToolTip.text: "Width and text size"
                 onActivated: index => annotate.widthIndex = index
             }
         }
@@ -376,8 +344,10 @@ FocusScope {
 
     Item {
         id: stage
-        anchors.fill: parent
-        anchors.topMargin: bars.height
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: bars.bottom
+        anchors.bottom: tray.top
         clip: true
 
         // The picture as big as fits, never enlarged past 4×
@@ -573,9 +543,9 @@ FocusScope {
                 id: annotate
                 anchors.fill: parent
                 visible: editor.mode === "annotate"
-                readonly property var tools: [["pen", "draw-freehand", "Pen"], ["line", "draw-line", "Line"], ["arrow", "draw-arrow", "Arrow"],
-                    ["rect", "draw-rectangle", "Rectangle"], ["ellipse", "draw-ellipse", "Ellipse"], ["text", "draw-text", "Text: click where it goes"],
-                    ["number", "draw-number", "Numbered marker: click to place the next number"], ["blur", "blurfx", "Blur: hide faces, names, plates"]]
+                readonly property var tools: [["pen", "pen-line", "Pen"], ["line", "slash", "Line"], ["arrow", "move-up-right", "Arrow"],
+                    ["rect", "square", "Rectangle"], ["ellipse", "circle", "Ellipse"], ["text", "type", "Text: click where it goes"],
+                    ["number", "hash", "Numbered marker: click to place the next number"], ["blur", "droplet", "Blur: hide faces, names, plates"]]
                 readonly property var colors: ["#e93a3a", "#f39c1f", "#f6d32d", "#3bb54a", "#2f80ed", "#ffffff", "#1d1d1d"]
                 property string tool: "arrow"
                 property string color: colors[0]
@@ -816,17 +786,5 @@ FocusScope {
             editor.forceActiveFocus()
         }
         onRejected: editor.forceActiveFocus()
-    }
-
-    component Tool: ToolButton {
-        property string name
-        property string tip
-        property string label
-        icon.name: name
-        text: label
-        display: label && editor.width > 820 ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
-        focusPolicy: Qt.NoFocus
-        ToolTip.visible: hovered
-        ToolTip.text: tip
     }
 }

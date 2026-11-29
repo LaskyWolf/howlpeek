@@ -51,7 +51,7 @@ pub mod qobject {
         #[qinvokable]
         fn activate(self: Pin<&mut Peek>, token: &QString);
 
-        /// Reads the shown file's size again for the bottom bar, after the view changed the file.
+        /// Reads the shown file's size again for the header, after the view changed the file.
         #[qinvokable]
         #[cxx_name = "refreshDetails"]
         fn refresh_details(self: Pin<&mut Peek>);
@@ -321,15 +321,16 @@ impl qobject::Peek {
         self.as_mut().set_kind(QString::from(kind));
     }
 
-    /// "<b>name</b><br>type  size  ·  position/count" for the bottom bar.
+    /// "type  ·  size  ·  position/count" for the header, under the file's name.
     fn bar_text(&self, path: &Path, comment: &str) -> String {
-        let size = match std::fs::metadata(path) {
-            Ok(m) if m.is_file() => helpers::formatted_size(m.len()),
-            _ => String::new(),
-        };
-        let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
-        let (index, count) = (self.rust().index, self.rust().files.len());
-        format!("<b>{}</b><br>{}  {size}  ·  {}/{count}", escape(&name), escape(comment), index + 1)
+        let mut parts = vec![escape(comment)];
+        if let Ok(m) = std::fs::metadata(path)
+            && m.is_file()
+        {
+            parts.push(helpers::formatted_size(m.len()));
+        }
+        parts.push(format!("{}/{}", self.rust().index + 1, self.rust().files.len()));
+        parts.join("  ·  ")
     }
 
     fn refresh_details(mut self: Pin<&mut Self>) {

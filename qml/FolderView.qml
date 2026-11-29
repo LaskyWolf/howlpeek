@@ -23,23 +23,14 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        Layout.margins: 4
-        Layout.leftMargin: 48 // room for the floating side-panel button
-        Layout.rightMargin: 8
+        Layout.bottomMargin: 12
+        Layout.minimumHeight: 40
         Label {
             Layout.fillWidth: true
             text: folder.summary
             elide: Text.ElideRight
         }
-        ToolButton {
-            visible: view.pictures
-            icon.name: "view-pages-facing"
-            text: "Read"
-            focusPolicy: Qt.NoFocus
-            ToolTip.visible: hovered
-            ToolTip.text: "Read the pictures as a comic: a book or a Webtoon strip"
-            onClicked: view.read()
-        }
+        Tool { visible: view.pictures; name: "book-open"; label: "Read"; tip: "Read the pictures as a comic: a book or a Webtoon strip"; onClicked: view.read() }
     }
 
     GridView {
