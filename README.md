@@ -22,7 +22,7 @@ Previews for images, PDF, video, 3D models, code and more.
 | ✍️ **Annotate safely** | Draw, highlight and write on a PDF. The original never changes. |
 | 🧊 **Native Qt 6** | Light and dark follow your system theme. |
 
-## What it previews
+## Features
 
 - **Images:** zoom, pick a subject with AI, find and copy text in the picture (OCR), enlarge 2x or 4x.
 - **Image editing (E):** turn, mirror, crop, straighten, resize, brightness / contrast / saturation / gamma, red eye, and annotations: arrows, shapes, text, numbered markers, blur. Undo and redo; save over the picture or as a copy.
