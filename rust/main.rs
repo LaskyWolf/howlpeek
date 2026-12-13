@@ -49,6 +49,17 @@ fn send_to_running(message: &str) -> bool {
     socket.write_all(format!("{token}\n{message}").as_bytes()).is_ok()
 }
 
+/// Waits up to 5 seconds for the window to close: a launch right after `--quit` must start a new window,
+/// not hand its file to the one that is closing.
+fn wait_until_closed() {
+    for _ in 0..250 {
+        if UnixStream::connect(socket::path()).is_err() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let message = match args.as_slice() {
@@ -59,20 +70,14 @@ fn main() -> ExitCode {
         _ => None,
     };
     if let Some(message) = &message
-        && send_to_running(message) {
-            if message == "--quit" {
-                // Wait until the window is gone: a launch right after this one must start a new window,
-                // not hand its file to the one that is closing
-                for _ in 0..250 {
-                    if UnixStream::connect(socket::path()).is_err() {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(20));
-                }
-                println!("stopped");
-            }
-            return ExitCode::SUCCESS;
+        && send_to_running(message)
+    {
+        if message == "--quit" {
+            wait_until_closed();
+            println!("stopped");
         }
+        return ExitCode::SUCCESS;
+    }
     if message.as_deref() == Some("--quit") {
         println!("not running");
         return ExitCode::SUCCESS;

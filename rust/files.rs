@@ -18,12 +18,10 @@ fn ini_value<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
     for line in text.lines().map(str::trim) {
         if line.starts_with('[') {
             inside = line == format!("[{section}]");
-        } else if inside {
-            if let Some((k, v)) = line.split_once('=') {
-                if k.trim().eq_ignore_ascii_case(key) {
-                    return Some(v.trim());
-                }
-            }
+        } else if let Some((k, v)) = line.split_once('=').filter(|_| inside)
+            && k.trim().eq_ignore_ascii_case(key)
+        {
+            return Some(v.trim());
         }
     }
     None
@@ -101,37 +99,43 @@ pub fn sorted_like_dolphin(folder: &Path, include: &Path) -> Vec<PathBuf> {
     sort_folder(folder, include, &if live.found { live } else { saved_sort(folder) })
 }
 
-fn sort_folder(folder: &Path, include: &Path, sort: &DolphinSort) -> Vec<PathBuf> {
-    let mut entries: Vec<Entry> = fs::read_dir(folder)
+/// The entries of `folder`, without hidden ones unless they are shown or are `include`.
+fn entries(folder: &Path, include: &Path, show_hidden: bool) -> Vec<Entry> {
+    fs::read_dir(folder)
         .into_iter()
         .flatten()
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
             let path = e.path();
-            if !sort.show_hidden && name.starts_with('.') && path != include {
+            if !show_hidden && name.starts_with('.') && path != include {
                 return None;
             }
             let meta = fs::metadata(&path).ok(); // follows symlinks, like Dolphin
             Some(Entry { is_dir: meta.as_ref().is_some_and(|m| m.is_dir()), path, name, meta })
         })
-        .collect();
+        .collect()
+}
+
+/// `a` and `b` by Dolphin's sort role; Equal for "text", which compare_names handles.
+fn by_role(role: &str, a: &Entry, b: &Entry) -> Ordering {
     let mime_comment = |e: &Entry| helpers::mime_info(&e.path.to_string_lossy()).comment;
-    let by_role = |a: &Entry, b: &Entry| -> Ordering {
-        match sort.role.to_lowercase().as_str() {
-            "size" => {
-                let size = |e: &Entry| if e.is_dir { 0 } else { e.meta.as_ref().map_or(0, |m| m.size()) };
-                size(a).cmp(&size(b))
-            }
-            "modificationtime" => a.time(fs::Metadata::modified).cmp(&b.time(fs::Metadata::modified)),
-            "accesstime" => a.time(fs::Metadata::accessed).cmp(&b.time(fs::Metadata::accessed)),
-            "creationtime" => a.time(fs::Metadata::created).cmp(&b.time(fs::Metadata::created)),
-            "type" => helpers::collate(&mime_comment(a), &mime_comment(b)).cmp(&0),
-            _ => Ordering::Equal,
-        }
-    };
+    let size = |e: &Entry| if e.is_dir { 0 } else { e.meta.as_ref().map_or(0, |m| m.size()) };
+    match role {
+        "size" => size(a).cmp(&size(b)),
+        "modificationtime" => a.time(fs::Metadata::modified).cmp(&b.time(fs::Metadata::modified)),
+        "accesstime" => a.time(fs::Metadata::accessed).cmp(&b.time(fs::Metadata::accessed)),
+        "creationtime" => a.time(fs::Metadata::created).cmp(&b.time(fs::Metadata::created)),
+        "type" => helpers::collate(&mime_comment(a), &mime_comment(b)).cmp(&0),
+        _ => Ordering::Equal,
+    }
+}
+
+fn sort_folder(folder: &Path, include: &Path, sort: &DolphinSort) -> Vec<PathBuf> {
+    let mut entries = entries(folder, include, sort.show_hidden);
+    let role = sort.role.to_lowercase();
     entries.sort_by(|a, b| {
-        let order = by_role(a, b).then_with(|| compare_names(&a.name, &b.name));
+        let order = by_role(&role, a, b).then_with(|| compare_names(&a.name, &b.name));
         if sort.descending { order.reverse() } else { order }
     });
     // Grouping never flips with the sort direction; sort_by is stable, so the order above survives

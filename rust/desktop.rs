@@ -82,15 +82,12 @@ fn ini_value<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
 
 /// .desktop names for `types`: the user's defaults, then every app that says it opens them; each once, in order.
 fn desktop_names(types: &[String], defaults: &str, caches: &[String]) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
     let lists = std::iter::once((defaults, "Default Applications")).chain(caches.iter().map(|c| (c.as_str(), "MIME Cache")));
-    for (text, section) in lists {
-        for t in types {
-            for name in ini_value(text, section, t).unwrap_or("").split(';').filter(|n| !n.is_empty()) {
-                if !names.iter().any(|n| n == name) {
-                    names.push(name.to_string());
-                }
-            }
+    let found = lists.flat_map(|(text, section)| types.iter().filter_map(move |t| ini_value(text, section, t)));
+    let mut names: Vec<String> = Vec::new();
+    for name in found.flat_map(|list| list.split(';')).filter(|n| !n.is_empty()) {
+        if !names.iter().any(|n| n == name) {
+            names.push(name.to_string());
         }
     }
     names
