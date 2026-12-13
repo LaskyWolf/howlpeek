@@ -232,8 +232,30 @@ fn list_libarchive(path: &Path) -> Option<Vec<Entry>> {
 
 /// Unpacks the files `keep` accepts into `dest`, under their paths in the archive. A name that would land
 /// outside `dest` (absolute, or climbing with ..) loses those parts. libarchive first, then 7z (some rar).
-pub(crate) fn extract(path: &Path, dest: &Path, keep: impl Fn(&str) -> bool, runner: &crate::convert::Runner) -> std::io::Result<()> {
+/// The entry's path inside the archive, UTF-8 when the archive says so.
+/// SAFETY: `e` is the entry libarchive just read.
+unsafe fn entry_name(e: *mut c_void) -> String {
+    let mut name = unsafe { archive_entry_pathname_utf8(e) };
+    if name.is_null() {
+        name = unsafe { archive_entry_pathname(e) };
+    }
+    if name.is_null() { String::new() } else { unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned() }
+}
+
+/// Writes the current entry's data into `file`; false when the archive is broken.
+/// SAFETY: `a` is an open archive positioned on an entry.
+unsafe fn copy_data(a: *mut c_void, mut file: std::fs::File, buf: &mut [u8]) -> std::io::Result<bool> {
     use std::io::Write;
+    loop {
+        let n = unsafe { archive_read_data(a, buf.as_mut_ptr().cast(), buf.len()) };
+        if n <= 0 {
+            return Ok(n == 0);
+        }
+        file.write_all(&buf[..n as usize])?;
+    }
+}
+
+pub(crate) fn extract(path: &Path, dest: &Path, keep: impl Fn(&str) -> bool, runner: &crate::convert::Runner) -> std::io::Result<()> {
     use std::path::Component;
     let cpath = CString::new(path.as_os_str().as_bytes()).map_err(std::io::Error::other)?;
     std::fs::create_dir_all(dest)?;
@@ -250,28 +272,15 @@ pub(crate) fn extract(path: &Path, dest: &Path, keep: impl Fn(&str) -> bool, run
                 ARCHIVE_EOF => break,
                 r if r < ARCHIVE_WARN => ok = false,
                 _ => {
-                    let mut name = archive_entry_pathname_utf8(e);
-                    if name.is_null() {
-                        name = archive_entry_pathname(e);
-                    }
-                    let name = if name.is_null() { String::new() } else { CStr::from_ptr(name).to_string_lossy().into_owned() };
+                    let name = entry_name(e);
                     let safe: PathBuf = Path::new(&name).components().filter(|c| matches!(c, Component::Normal(_))).collect();
                     if archive_entry_filetype(e) == AE_IFDIR || safe.as_os_str().is_empty() || !keep(&name) {
                         archive_read_data_skip(a);
                         continue;
                     }
                     let target = dest.join(&safe);
-                    let mut file = target.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::File::create(&target))?;
-                    loop {
-                        let n = archive_read_data(a, buf.as_mut_ptr().cast(), buf.len());
-                        if n < 0 {
-                            ok = false;
-                        }
-                        if n <= 0 {
-                            break;
-                        }
-                        file.write_all(&buf[..n as usize])?;
-                    }
+                    let file = target.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::File::create(&target))?;
+                    ok = copy_data(a, file, &mut buf)?;
                 }
             }
         }
