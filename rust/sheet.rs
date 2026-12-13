@@ -430,6 +430,15 @@ fn grouped(int: &str, group: &str) -> String {
     text
 }
 
+/// `number` written with a digit pattern such as `#,##0.00`: its decimals, and thousands grouped when it has a comma.
+fn digits_text(number: f64, digits: &str, point: &str, group: &str) -> String {
+    let decimals = digits.split_once('.').map_or(0, |(_, d)| d.len());
+    let fixed = format!("{number:.decimals$}");
+    let (int, frac) = fixed.split_once('.').unwrap_or((&fixed, ""));
+    let int = if digits.contains(',') { grouped(int, group) } else { int.to_string() };
+    if frac.is_empty() { int } else { format!("{int}{point}{frac}") }
+}
+
 /// `value` with an Excel number format such as `#,##0.00 [$€-410]` or `0%`. None for "General" or
 /// a format without digits, which the caller shows in the locale's own way.
 fn format_number(value: f64, format: &str, point: &str, group: &str) -> Option<String> {
@@ -441,15 +450,8 @@ fn format_number(value: f64, format: &str, point: &str, group: &str) -> Option<S
     let section = clean_section(format.split(';').nth(negative_section as usize).unwrap_or_default());
     let start = section.find(['#', '0', '?'])?;
     let len = section[start..].find(|c| !"#0?,.".contains(c)).unwrap_or(section.len() - start);
-    let digits = &section[start..start + len];
-    let decimals = digits.split_once('.').map_or(0, |(_, d)| d.len());
     let number = if section.contains('%') { value.abs() * 100.0 } else { value.abs() };
-    let fixed = format!("{number:.decimals$}");
-    let (int, frac) = fixed.split_once('.').unwrap_or((&fixed, ""));
-    let mut text = if digits.contains(',') { grouped(int, group) } else { int.to_string() };
-    if !frac.is_empty() {
-        text = format!("{text}{point}{frac}");
-    }
+    let text = digits_text(number, &section[start..start + len], point, group);
     let sign = if value < 0.0 && !format.contains(';') { "-" } else { "" };
     Some(format!("{sign}{}{text}{}", &section[..start], &section[start + len..]))
 }

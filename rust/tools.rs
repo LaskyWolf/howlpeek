@@ -276,22 +276,30 @@ fn uses_ffmpeg(mime: &str, code: &str, is_model: bool) -> bool {
     mime.starts_with("audio/") || mime.starts_with("video/") || [".mp4", ".webm"].contains(&code) && !is_model
 }
 
+fn ffmpeg(path: &Path, dst: PathBuf, code: &str) -> Result<PathBuf, String> {
+    let mut command = Command::new("ffmpeg");
+    command.args(["-y", "-loglevel", "error", "-i"]).arg(path).args(ffmpeg_args(code)).args(["-map_metadata", "0"]).arg(&dst);
+    run(&mut command).map(|_| dst)
+}
+
+/// A 3D model in another format. Blender exports glTF once (cached for the 3D view too); assimp does the rest.
+fn export_model(path: &Path, dst: PathBuf, suffix: &str) -> Result<PathBuf, String> {
+    let source = if suffix == ".blend" { model::blend_to_glb(path, &|| true, &|_| {})? } else { path.to_path_buf() };
+    run(Command::new("assimp").arg("export").arg(source).arg(&dst)).map(|_| dst)
+}
+
 /// `path` written as `dst` by the tool that reads it and writes `code`.
 fn convert_to(path: &Path, dst: PathBuf, code: &str, mime: &str) -> Result<PathBuf, String> {
     let suffix = suffix(path);
     let is_model = model::MODELS.contains(&suffix.trim_start_matches('.'));
     if uses_ffmpeg(mime, code, is_model) {
-        let mut command = Command::new("ffmpeg");
-        command.args(["-y", "-loglevel", "error", "-i"]).arg(path).args(ffmpeg_args(code)).args(["-map_metadata", "0"]).arg(&dst);
-        return run(&mut command).map(|_| dst);
+        return ffmpeg(path, dst, code);
     }
     if let Some(format) = x2t_format(&suffix, code) {
         return convert::x2t_convert(path, &dst, format, &convert::Runner::default()).map(|_| dst).map_err(|e| format!("x2t: {e}"));
     }
     if is_model || suffix == ".blend" {
-        // Blender exports glTF once (cached for the 3D view too); assimp does the rest
-        let source = if suffix == ".blend" { model::blend_to_glb(path, &|| true, &|_| {})? } else { path.to_path_buf() };
-        return run(Command::new("assimp").arg("export").arg(source).arg(&dst)).map(|_| dst);
+        return export_model(path, dst, &suffix);
     }
     if RASTER.contains(&code) || code == ".pdf" && helpers::can_read_image(&path.to_string_lossy()) {
         return qt_image(path, &dst).map(|_| dst);

@@ -91,9 +91,13 @@ impl qobject::Office {
         self.as_mut().set_pdf(QUrl::default());
         self.as_mut().set_deck(QString::default());
         self.as_mut().set_presentation(SLIDES.contains(&extension(&path).as_str()));
+        self.as_mut().load_preview(path.clone(), generation);
+        self.convert(path, generation);
+    }
 
+    /// The thumbnail or text the file carries: shown while x2t converts the whole file.
+    fn load_preview(self: Pin<&mut Self>, cheap: PathBuf, generation: u64) {
         let thread = self.qt_thread();
-        let cheap = path.clone();
         std::thread::spawn(move || {
             let thumbnail = slides_thumbnail(&cheap);
             let text = if thumbnail.is_none() { office_text(&cheap).unwrap_or_default() } else { String::new() };
@@ -109,7 +113,10 @@ impl qobject::Office {
                 office.as_mut().set_text(QString::from(text.as_str()));
             });
         });
+    }
 
+    /// The file as a PDF through x2t, cached; Morph slides get their transitions drawn after that.
+    fn convert(mut self: Pin<&mut Self>, path: PathBuf, generation: u64) {
         let (Some(_), Some(key)) = (convert::x2t(), convert::cache_key(&path)) else {
             self.as_mut().set_loading(false);
             return;
