@@ -12,7 +12,7 @@ lto = true
 strip = true
 
 [dependencies]
-calamine = { version = "0.38.0", features = ["dates"] }
+calamine = { version = "0.40.0", features = ["dates"] }
 csv = "1.4.0"
 lopdf = { version = "0.47.0", default-features = false }
 cxx = "1.0.205"
