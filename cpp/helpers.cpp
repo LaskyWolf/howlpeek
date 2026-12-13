@@ -83,51 +83,63 @@ rust::String read_xattr(rust::Str path, rust::Str name)
     return r(QString::fromUtf8(value));
 }
 
+// A D-Bus call that gives up after 300 ms: a frozen Dolphin must not freeze us. Its first answer, unwrapped.
+static QVariant dbus_call(const QString &service, const QString &path, const QString &iface, const QString &method,
+                          const QVariantList &args = {})
+{
+    QDBusMessage message = QDBusMessage::createMethodCall(service, path, iface, method);
+    message.setArguments(args);
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(message, QDBus::Block, 300);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+        return {};
+    const QVariant value = reply.arguments().first();
+    return value.canConvert<QDBusVariant>() ? value.value<QDBusVariant>().variant() : value;
+}
+
+// The object path of the window of Dolphin `service` that shows `url`, or empty.
+static QString dolphin_window(const QString &service, const QString &url)
+{
+    static const QRegularExpression windows(QStringLiteral("<node name=\"(Dolphin_\\d+)\""));
+    const QString tree = dbus_call(service, QStringLiteral("/dolphin"), QStringLiteral("org.freedesktop.DBus.Introspectable"),
+                                   QStringLiteral("Introspect")).toString();
+    for (const auto &match : windows.globalMatch(tree)) {
+        const QString path = QStringLiteral("/dolphin/") + match.captured(1);
+        if (dbus_call(service, path, QStringLiteral("org.kde.dolphin.MainWindow"), QStringLiteral("isUrlOpen"), {url}).toBool())
+            return path;
+    }
+    return {};
+}
+
+// The sorting a Dolphin window's View menu shows. The menu follows the window's active view.
+static DolphinSort window_sort(const QString &service, const QString &window)
+{
+    auto checked = [&](const QString &action) {
+        return dbus_call(service, window + QStringLiteral("/actions/") + action, QStringLiteral("org.freedesktop.DBus.Properties"),
+                         QStringLiteral("Get"), {QStringLiteral("org.qtproject.Qt.QAction"), QStringLiteral("checked")}).toBool();
+    };
+    DolphinSort result{true, "text", false, true, false, false};
+    const char *const roles[] = {"text", "size", "modificationtime", "creationtime", "accesstime", "type", "comment", "rating", "tags"};
+    const auto role = std::find_if(std::begin(roles), std::end(roles),
+                                   [&](const char *role) { return checked(QStringLiteral("sort_by_") + QLatin1String(role)); });
+    if (role != std::end(roles))
+        result.role = *role;
+    result.descending = checked(QStringLiteral("descending"));
+    result.folders_first = checked(QStringLiteral("folders_first"));
+    result.hidden_last = checked(QStringLiteral("hidden_last"));
+    result.show_hidden = checked(QStringLiteral("show_hidden_files"));
+    return result;
+}
+
 // Sorting of the Dolphin window that shows `folder`, read from its View menu over D-Bus.
 DolphinSort dolphin_live_sort(rust::Str folder)
 {
-    DolphinSort result{false, "text", false, true, false, false};
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    auto call = [&](const QString &service, const QString &path, const QString &iface, const QString &method,
-                    const QVariantList &args) -> QVariant {
-        QDBusMessage message = QDBusMessage::createMethodCall(service, path, iface, method);
-        message.setArguments(args);
-        const QDBusMessage reply = bus.call(message, QDBus::Block, 300); // a frozen Dolphin must not freeze us
-        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
-            return {};
-        const QVariant value = reply.arguments().first();
-        return value.canConvert<QDBusVariant>() ? value.value<QDBusVariant>().variant() : value;
-    };
     const QString url = QUrl::fromLocalFile(q(folder)).toString();
-    static const QRegularExpression windows(QStringLiteral("<node name=\"(Dolphin_\\d+)\""));
-    for (const QString &service : bus.interface()->registeredServiceNames().value()) {
-        if (!service.startsWith(QLatin1String("org.kde.dolphin-")))
-            continue;
-        const QString tree = call(service, QStringLiteral("/dolphin"), QStringLiteral("org.freedesktop.DBus.Introspectable"),
-                                  QStringLiteral("Introspect"), {}).toString();
-        for (const auto &match : windows.globalMatch(tree)) {
-            const QString path = QStringLiteral("/dolphin/") + match.captured(1);
-            if (!call(service, path, QStringLiteral("org.kde.dolphin.MainWindow"), QStringLiteral("isUrlOpen"), {url}).toBool())
-                continue;
-            auto checked = [&](const QString &action) { // the menu follows the window's active view
-                return call(service, path + QStringLiteral("/actions/") + action, QStringLiteral("org.freedesktop.DBus.Properties"),
-                            QStringLiteral("Get"), {QStringLiteral("org.qtproject.Qt.QAction"), QStringLiteral("checked")}).toBool();
-            };
-            result.found = true;
-            for (const char *role : {"text", "size", "modificationtime", "creationtime", "accesstime", "type", "comment", "rating", "tags"}) {
-                if (checked(QStringLiteral("sort_by_") + QLatin1String(role))) {
-                    result.role = role;
-                    break;
-                }
-            }
-            result.descending = checked(QStringLiteral("descending"));
-            result.folders_first = checked(QStringLiteral("folders_first"));
-            result.hidden_last = checked(QStringLiteral("hidden_last"));
-            result.show_hidden = checked(QStringLiteral("show_hidden_files"));
-            return result;
-        }
+    for (const QString &service : QDBusConnection::sessionBus().interface()->registeredServiceNames().value()) {
+        const QString window = service.startsWith(QLatin1String("org.kde.dolphin-")) ? dolphin_window(service, url) : QString();
+        if (!window.isEmpty())
+            return window_sort(service, window);
     }
-    return result;
+    return DolphinSort{false, "text", false, true, false, false};
 }
 
 void open_url(rust::Str path) { QDesktopServices::openUrl(QUrl::fromLocalFile(q(path))); }
@@ -524,77 +536,109 @@ Pixels straighten_pixels(std::int32_t width, std::int32_t height, rust::Slice<co
     return to_pixels(turned.copy((turned.width() - w) / 2, (turned.height() - h) / 2, w, h));
 }
 
-// Draws the annotations, a JSON list of {k: kind, c: color, w: line width, p: [[x, y], …], t: text, n: number}
-// in picture pixels. Kinds: pen, line, arrow, rect, ellipse, text, number, blur.
+// A filled arrow head at the end of the line from `from` to `to`, sized by the line width.
+static void draw_arrow_head(QPainter &painter, QPointF from, QPointF to, double line, const QColor &color)
+{
+    const QLineF shaft(to, from);
+    QPolygonF tip;
+    tip << to;
+    for (const double turn : {-25.0, 25.0}) {
+        QLineF side = shaft;
+        side.setAngle(shaft.angle() + turn);
+        side.setLength(4 * line + 8);
+        tip << side.p2();
+    }
+    painter.setBrush(color);
+    painter.drawPolygon(tip);
+}
+
+// A filled circle at `at` with `number` in white.
+static void draw_number(QPainter &painter, QPointF at, double line, const QColor &color, int number)
+{
+    const double radius = line * 3 + 6;
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawEllipse(at, radius, radius);
+    QFont font = painter.font();
+    font.setPixelSize(int(radius * 1.2));
+    font.setBold(true);
+    painter.setFont(font);
+    painter.setPen(Qt::white);
+    painter.drawText(QRectF(at - QPointF(radius, radius), QSizeF(2 * radius, 2 * radius)), Qt::AlignCenter, QString::number(number));
+}
+
+// `box` of `image` shrunk and grown back: details gone, colors kept.
+static void draw_blur(QPainter &painter, const QImage &image, const QRectF &box)
+{
+    const QRect area = box.toAlignedRect().intersected(image.rect());
+    if (area.width() < 2 || area.height() < 2)
+        return;
+    const QImage part = image.copy(area);
+    const QSize small = (part.size() / 16).expandedTo(QSize(1, 1));
+    painter.drawImage(area, part.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                                .scaled(part.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+}
+
+// Text with its baseline starting at `at`, sized by the line width.
+static void draw_label(QPainter &painter, QPointF at, double line, const QString &text)
+{
+    QFont font = painter.font();
+    font.setPixelSize(int(line * 6));
+    painter.setFont(font);
+    painter.drawText(at, text);
+}
+
+// A freehand stroke through `points`. It starts with a zero-length segment: a click alone draws a dot.
+static void draw_stroke(QPainter &painter, const QList<QPointF> &points)
+{
+    QPainterPath path(points.first());
+    for (const QPointF &p : points)
+        path.lineTo(p);
+    painter.drawPath(path);
+}
+
+// One annotation: `shape` is {k: kind, c: color, w: line width, p: [[x, y], …], t: text, n: number}.
+static void draw_shape(QPainter &painter, const QImage &image, const QJsonObject &shape)
+{
+    const QString kind = shape[u"k"].toString();
+    const QColor color(shape[u"c"].toString());
+    const double line = shape[u"w"].toDouble(4);
+    QList<QPointF> points;
+    for (const QJsonValue &p : shape[u"p"].toArray())
+        points << QPointF(p.toArray()[0].toDouble(), p.toArray()[1].toDouble());
+    if (points.isEmpty())
+        return;
+    const QPointF first = points.first(), last = points.last();
+    const QRectF box = QRectF(first, last).normalized();
+    painter.setPen(QPen(color, line, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+    if (kind == u"pen")
+        draw_stroke(painter, points);
+    else if (kind == u"line" || kind == u"arrow")
+        painter.drawLine(first, last);
+    else if (kind == u"rect")
+        painter.drawRect(box);
+    else if (kind == u"ellipse")
+        painter.drawEllipse(box);
+    else if (kind == u"text")
+        draw_label(painter, first, line, shape[u"t"].toString());
+    else if (kind == u"number")
+        draw_number(painter, first, line, color, shape[u"n"].toInt());
+    else if (kind == u"blur")
+        draw_blur(painter, image, box);
+    if (kind == u"arrow")
+        draw_arrow_head(painter, first, last, line, color);
+}
+
+// Draws the annotations, a JSON list of shapes (see draw_shape) in picture pixels.
+// Kinds: pen, line, arrow, rect, ellipse, text, number, blur.
 Pixels annotate_pixels(std::int32_t width, std::int32_t height, rust::Slice<const std::uint32_t> pixels, rust::Str json)
 {
     QImage image = wrap(width, height, pixels, QImage::Format_ARGB32).convertToFormat(QImage::Format_ARGB32_Premultiplied);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
-    for (const QJsonValue &value : QJsonDocument::fromJson(QByteArray::fromStdString(std::string(json))).array()) {
-        const QJsonObject shape = value.toObject();
-        const QString kind = shape[u"k"].toString();
-        const QColor color(shape[u"c"].toString());
-        const double line = shape[u"w"].toDouble(4);
-        QList<QPointF> points;
-        for (const QJsonValue &p : shape[u"p"].toArray())
-            points << QPointF(p.toArray()[0].toDouble(), p.toArray()[1].toDouble());
-        if (points.isEmpty())
-            continue;
-        const QRectF box = QRectF(points.first(), points.last()).normalized();
-        painter.setPen(QPen(color, line, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        painter.setBrush(Qt::NoBrush);
-        if (kind == u"pen") {
-            QPainterPath path(points.first());
-            for (const QPointF &p : points)
-                path.lineTo(p);
-            painter.drawPath(path);
-        } else if (kind == u"line" || kind == u"arrow") {
-            painter.drawLine(points.first(), points.last());
-            if (kind == u"arrow") { // a filled head, sized by the line
-                const QLineF shaft(points.last(), points.first());
-                const double head = 4 * line + 8;
-                QPolygonF tip;
-                tip << points.last();
-                for (const double turn : {-25.0, 25.0}) {
-                    QLineF side = shaft;
-                    side.setAngle(shaft.angle() + turn);
-                    side.setLength(head);
-                    tip << side.p2();
-                }
-                painter.setBrush(color);
-                painter.drawPolygon(tip);
-            }
-        } else if (kind == u"rect") {
-            painter.drawRect(box);
-        } else if (kind == u"ellipse") {
-            painter.drawEllipse(box);
-        } else if (kind == u"text") {
-            QFont font = painter.font();
-            font.setPixelSize(int(line * 6));
-            painter.setFont(font);
-            painter.drawText(points.first(), shape[u"t"].toString());
-        } else if (kind == u"number") { // a filled circle with the number in white
-            const double radius = line * 3 + 6;
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(color);
-            painter.drawEllipse(points.first(), radius, radius);
-            QFont font = painter.font();
-            font.setPixelSize(int(radius * 1.2));
-            font.setBold(true);
-            painter.setFont(font);
-            painter.setPen(Qt::white);
-            painter.drawText(QRectF(points.first() - QPointF(radius, radius), QSizeF(2 * radius, 2 * radius)), Qt::AlignCenter, QString::number(shape[u"n"].toInt()));
-        } else if (kind == u"blur") { // shrunk and grown back: details gone, colors kept
-            const QRect area = box.toAlignedRect().intersected(image.rect());
-            if (area.width() < 2 || area.height() < 2)
-                continue;
-            const QImage part = image.copy(area);
-            const QSize small = (part.size() / 16).expandedTo(QSize(1, 1));
-            painter.drawImage(area, part.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-                                        .scaled(part.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
-        }
-    }
+    for (const QJsonValue &value : QJsonDocument::fromJson(QByteArray::fromStdString(std::string(json))).array())
+        draw_shape(painter, image, value.toObject());
     painter.end();
     return to_pixels(image);
 }
@@ -605,12 +649,13 @@ rust::String save_pixels(rust::Str path, std::int32_t width, std::int32_t height
 {
     QImage image = wrap(width, height, pixels, QImage::Format_ARGB32);
     const QString suffix = QFileInfo(q(path)).suffix().toLower();
-    if (suffix == u"jpg" || suffix == u"jpeg" || suffix == u"bmp")
+    const bool jpeg = suffix == u"jpg" || suffix == u"jpeg";
+    if (jpeg || suffix == u"bmp")
         image = image.convertToFormat(QImage::Format_RGB32); // no transparency there: it would turn black
     QSaveFile file(q(path));
     if (!file.open(QIODevice::WriteOnly))
         return r(file.errorString());
-    if (!image.save(&file, suffix.toLatin1().constData(), suffix == u"jpg" || suffix == u"jpeg" ? 95 : -1))
+    if (!image.save(&file, suffix.toLatin1().constData(), jpeg ? 95 : -1))
         return r(QStringLiteral("this format can't be saved"));
     if (!file.commit())
         return r(file.errorString());
