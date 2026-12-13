@@ -133,20 +133,39 @@ pub fn blend_thumbnail(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// Blender stores a thumbnail in a "TEST" block: width, height, then bottom-up RGBA pixels.
-pub fn blend_pixels(data: &[u8]) -> Option<(usize, usize, &[u8])> {
+/// How a .blend file lays out its blocks. Each block header holds a code, then the block length at `len_at`;
+/// the block follows the header.
+struct BlendLayout {
+    little: bool,
+    start: usize,
+    header: usize,
+    len_at: usize,
+    len_size: usize,
+}
+
+/// The layout the file header names. None when it isn't a .blend file.
+fn blend_layout(data: &[u8]) -> Option<BlendLayout> {
     if !data.starts_with(b"BLENDER") {
         return None;
     }
-    let v5 = data.get(7..9)? == b"17"; // Blender 5.0+: "BLENDER17-01v0500", 64-bit block headers
-    let little = v5 || data[8] == b'v'; // "BLENDER-v405": '-' = 8-byte pointers, 'v' = little endian
+    if data.get(7..9)? == b"17" {
+        // Blender 5.0+: "BLENDER17-01v0500", 64-bit block headers
+        return Some(BlendLayout { little: true, start: 17, header: 32, len_at: 16, len_size: 8 });
+    }
+    // "BLENDER-v405": '-' = 8-byte pointers, 'v' = little endian
+    let header = if data[7] == b'-' { 24 } else { 20 };
+    Some(BlendLayout { little: data[8] == b'v', start: 12, header, len_at: 4, len_size: 4 })
+}
+
+pub fn blend_pixels(data: &[u8]) -> Option<(usize, usize, &[u8])> {
+    let BlendLayout { little, start, header, len_at, len_size } = blend_layout(data)?;
     let num = |at: usize, len: usize| -> Option<usize> {
         let bytes = data.get(at..at.checked_add(len)?)?;
         let fold = |v: u64, b: &u8| v << 8 | *b as u64;
         let v = if little { bytes.iter().rev().fold(0, fold) } else { bytes.iter().fold(0, fold) };
         usize::try_from(v).ok()
     };
-    // Block header: code, then the block length at `len_at`; the block follows the header
-    let (mut pos, header, len_at, len_size) = if v5 { (17, 32, 16, 8) } else { (12, if data[7] == b'-' { 24 } else { 20 }, 4, 4) };
+    let mut pos = start;
     while let Some(code) = data.get(pos..pos + 4) {
         let body = pos + header;
         match code {
