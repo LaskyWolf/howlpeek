@@ -78,28 +78,26 @@ enum Reader {
     None,
 }
 
+/// A test for one reader: the reader when it fits, given the path, the path as text, the mime type and the
+/// lowercase extension.
+type ReaderTest = fn(&Path, &str, &str, &str) -> Option<Reader>;
+
+/// The readers, tried in this order.
+const READERS: &[ReaderTest] = &[
+    |p, _, _, _| p.is_dir().then_some(Reader::Folder),
+    |_, _, m, _| (m.starts_with("audio/") || m.starts_with("video/")).then_some(Reader::Media),
+    |_, _, m, _| (m == "application/pdf").then_some(Reader::Pdf),
+    |p, _, _, e| (OFFICE.contains(&e) && read_head(p, 4) == b"PK\x03\x04").then_some(Reader::Office),
+    |_, _, m, e| (["ttf", "otf", "ttc", "otc", "woff", "woff2"].contains(&e) || m.starts_with("font/")).then_some(Reader::Font),
+    |_, _, m, _| crate::app::ARCHIVES.contains(&m).then_some(Reader::Archive),
+    |_, t, _, _| helpers::can_read_image(t).then(|| Reader::Image(helpers::image_header(t))),
+    |_, t, _, _| helpers::mime_inherits(t, "text/plain").then_some(Reader::Text),
+];
+
 fn reader_for(path: &Path, mime: &str) -> Reader {
     let p = path.to_string_lossy();
     let ext = path.extension().map_or(String::new(), |e| e.to_string_lossy().to_lowercase());
-    if path.is_dir() {
-        Reader::Folder
-    } else if mime.starts_with("audio/") || mime.starts_with("video/") {
-        Reader::Media
-    } else if mime == "application/pdf" {
-        Reader::Pdf
-    } else if OFFICE.contains(&ext.as_str()) && read_head(path, 4) == b"PK\x03\x04" {
-        Reader::Office
-    } else if ["ttf", "otf", "ttc", "otc", "woff", "woff2"].contains(&ext.as_str()) || mime.starts_with("font/") {
-        Reader::Font
-    } else if crate::app::ARCHIVES.contains(&mime) {
-        Reader::Archive
-    } else if helpers::can_read_image(&p) {
-        Reader::Image(helpers::image_header(&p))
-    } else if helpers::mime_inherits(&p, "text/plain") {
-        Reader::Text
-    } else {
-        Reader::None
-    }
+    READERS.iter().find_map(|test| test(path, &p, mime, &ext)).unwrap_or(Reader::None)
 }
 
 fn file_details(path: &Path, reader: Reader) -> Vec<(&'static str, Rows)> {
@@ -209,12 +207,44 @@ fn media_rows(path: &Path) -> Rows {
     ffprobe_rows(&run("ffprobe", &args))
 }
 
+/// As text: a JSON string as it is, anything else as JSON.
+fn json_text(v: &serde_json::Value) -> String {
+    v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())
+}
+
+/// A JSON number, or a string holding one; 0 otherwise.
+fn json_number(v: &serde_json::Value) -> f64 {
+    v.as_str().and_then(|t| t.parse::<f64>().ok()).or(v.as_f64()).unwrap_or(0.0)
+}
+
+/// ", 29.97 fps" from ffprobe's "30000/1001"; empty when unknown.
+fn fps(rate: &str) -> String {
+    let (n, d) = rate.split_once('/').unwrap_or((rate, "1"));
+    let (n, d) = (n.parse::<f64>().unwrap_or(0.0), d.parse::<f64>().unwrap_or(0.0));
+    if n == 0.0 || d == 0.0 { String::new() } else { format!(", {} fps", g3(n / d)) }
+}
+
+/// The Video or Audio row of one ffprobe stream. Cover pictures and other streams have none.
+fn stream_row(st: &serde_json::Value) -> Option<(&'static str, Val)> {
+    let codec = st["codec_long_name"].as_str().or(st["codec_name"].as_str()).unwrap_or("?");
+    match st["codec_type"].as_str()? {
+        "video" if st["disposition"]["attached_pic"].as_i64() != Some(1) => {
+            let rate = fps(st["avg_frame_rate"].as_str().unwrap_or("0/1"));
+            Some(("Video", text(format!("{codec}, {} × {}{rate}", json_text(&st["width"]), json_text(&st["height"])))))
+        }
+        "audio" => {
+            let layout = st["channel_layout"].as_str().map_or_else(|| format!("{} channels", json_text(&st["channels"])), str::to_string);
+            Some(("Audio", text(format!("{codec}, {} kHz, {layout}", json_number(&st["sample_rate"]) / 1000.0))))
+        }
+        _ => None,
+    }
+}
+
 /// Codec, resolution, bitrate and tags from ffprobe's JSON.
 fn ffprobe_rows(out: &str) -> Rows {
     let info: serde_json::Value = serde_json::from_str(out).unwrap_or_default();
     let fmt = &info["format"];
-    let s = |v: &serde_json::Value| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
-    let num = |v: &serde_json::Value| v.as_str().and_then(|t| t.parse::<f64>().ok()).or(v.as_f64()).unwrap_or(0.0);
+    let (s, num) = (json_text, json_number);
     let mut rows = Rows::new();
     let seconds = num(&fmt["duration"]);
     if seconds > 0.0 {
@@ -227,24 +257,7 @@ fn ffprobe_rows(out: &str) -> Rows {
     if bitrate > 0.0 {
         rows.push(("Bitrate", text(format!("{} kb/s", bitrate as u64 / 1000))));
     }
-    for st in info["streams"].as_array().into_iter().flatten() {
-        let codec = st["codec_long_name"].as_str().or(st["codec_name"].as_str()).unwrap_or("?");
-        match st["codec_type"].as_str() {
-            Some("video") if st["disposition"]["attached_pic"].as_i64() != Some(1) => {
-                let rate = st["avg_frame_rate"].as_str().unwrap_or("0/1");
-                let (n, d) = rate.split_once('/').unwrap_or((rate, "1"));
-                let (n, d) = (n.parse::<f64>().unwrap_or(0.0), d.parse::<f64>().unwrap_or(0.0));
-                let fps = if d != 0.0 { format!(", {} fps", g3(n / d)) } else { String::new() };
-                let fps = if n == 0.0 { String::new() } else { fps };
-                rows.push(("Video", text(format!("{codec}, {} × {}{fps}", s(&st["width"]), s(&st["height"])))));
-            }
-            Some("audio") => {
-                let layout = st["channel_layout"].as_str().map_or_else(|| format!("{} channels", s(&st["channels"])), str::to_string);
-                rows.push(("Audio", text(format!("{codec}, {} kHz, {layout}", num(&st["sample_rate"]) / 1000.0))));
-            }
-            _ => {}
-        }
-    }
+    rows.extend(info["streams"].as_array().into_iter().flatten().filter_map(stream_row));
     let tags: HashMap<String, String> =
         fmt["tags"].as_object().into_iter().flatten().map(|(k, v)| (k.to_lowercase(), s(v))).collect();
     for (key, label) in [("title", "Title"), ("artist", "Artist"), ("album", "Album"), ("date", "Date"), ("genre", "Genre"), ("encoder", "Encoder")] {
@@ -418,56 +431,60 @@ fn icc_name(data: &[u8]) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-fn exif_rows(exif: &exif::Exif) -> Rows {
-    use exif::{In, Tag, Value};
-    let field = |tag| exif.get_field(tag, In::PRIMARY);
-    let ascii = |tag| match field(tag).map(|f| &f.value) {
-        Some(Value::Ascii(v)) => v.first().map(|b| String::from_utf8_lossy(b).trim_matches(['\0', ' ']).to_string()).filter(|s| !s.is_empty()),
+/// Text of an EXIF field, without padding.
+fn exif_ascii(exif: &exif::Exif, tag: exif::Tag) -> Option<String> {
+    match &exif.get_field(tag, exif::In::PRIMARY)?.value {
+        exif::Value::Ascii(v) => v.first().map(|b| String::from_utf8_lossy(b).trim_matches(['\0', ' ']).to_string()).filter(|s| !s.is_empty()),
         _ => None,
-    };
-    let real = |tag| match field(tag).map(|f| &f.value) {
-        Some(Value::Rational(v)) => v.first().map(|r| r.to_f64()),
-        Some(Value::SRational(v)) => v.first().map(|r| r.to_f64()),
+    }
+}
+
+/// The first number of an EXIF fraction field.
+fn exif_real(exif: &exif::Exif, tag: exif::Tag) -> Option<f64> {
+    match &exif.get_field(tag, exif::In::PRIMARY)?.value {
+        exif::Value::Rational(v) => v.first().map(|r| r.to_f64()),
+        exif::Value::SRational(v) => v.first().map(|r| r.to_f64()),
         _ => None,
-    };
-    let mut rows = Rows::new();
-    let camera: Vec<String> = [Tag::Make, Tag::Model].into_iter().filter_map(|t| ascii(t)).collect();
-    if !camera.is_empty() {
-        rows.push(("Camera", text(camera.join(" "))));
     }
-    if let Some(lens) = ascii(Tag::LensModel) {
-        rows.push(("Lens", text(lens)));
-    }
-    if let Some(taken) = ascii(Tag::DateTimeOriginal).or_else(|| ascii(Tag::DateTime)) {
-        rows.push(("Taken", text(taken)));
-    }
-    if let Some(t) = real(Tag::ExposureTime).filter(|t| *t > 0.0) {
-        rows.push(("Exposure", text(if t < 1.0 { format!("1/{} s", (1.0 / t).round()) } else { format!("{t} s") })));
-    }
-    if let Some(f) = real(Tag::FNumber) {
-        rows.push(("Aperture", text(format!("f/{f}"))));
-    }
-    if let Some(iso) = field(Tag::PhotographicSensitivity).and_then(|f| f.value.get_uint(0)) {
-        rows.push(("ISO", text(iso.to_string())));
-    }
-    if let Some(mm) = real(Tag::FocalLength) {
-        rows.push(("Focal length", text(format!("{mm} mm"))));
-    }
-    if let Some(software) = ascii(Tag::Software) {
-        rows.push(("Software", text(software)));
-    }
-    let degrees = |tag, reference| match field(tag).map(|f| &f.value) {
-        Some(Value::Rational(v)) if v.len() >= 3 => {
+}
+
+/// Degrees from EXIF's degrees, minutes and seconds; south and west are negative.
+fn exif_degrees(exif: &exif::Exif, tag: exif::Tag, reference: exif::Tag) -> Option<f64> {
+    match &exif.get_field(tag, exif::In::PRIMARY)?.value {
+        exif::Value::Rational(v) if v.len() >= 3 => {
             let value = v[0].to_f64() + v[1].to_f64() / 60.0 + v[2].to_f64() / 3600.0;
-            Some(if matches!(ascii(reference).as_deref(), Some("S" | "W")) { -value } else { value })
+            Some(if matches!(exif_ascii(exif, reference).as_deref(), Some("S" | "W")) { -value } else { value })
         }
         _ => None,
-    };
-    if let (Some(lat), Some(lon)) = (degrees(Tag::GPSLatitude, Tag::GPSLatitudeRef), degrees(Tag::GPSLongitude, Tag::GPSLongitudeRef)) {
-        let url = format!("https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=15/{lat}/{lon}");
-        rows.push(("Location", Val::Link(format!("{lat:.5}, {lon:.5}"), url)));
     }
-    rows
+}
+
+/// "1/250 s", or "2 s" for long exposures.
+fn exposure(seconds: f64) -> String {
+    if seconds < 1.0 { format!("1/{} s", (1.0 / seconds).round()) } else { format!("{seconds} s") }
+}
+
+/// Camera, lens, date, exposure and place from EXIF.
+fn exif_rows(exif: &exif::Exif) -> Rows {
+    use exif::Tag;
+    let ascii = |tag| exif_ascii(exif, tag);
+    let real = |tag| exif_real(exif, tag);
+    let camera: Vec<String> = [Tag::Make, Tag::Model].into_iter().filter_map(ascii).collect();
+    let location = exif_degrees(exif, Tag::GPSLatitude, Tag::GPSLatitudeRef).zip(exif_degrees(exif, Tag::GPSLongitude, Tag::GPSLongitudeRef));
+    let rows: [(&'static str, Option<Val>); 9] = [
+        ("Camera", (!camera.is_empty()).then(|| text(camera.join(" ")))),
+        ("Lens", ascii(Tag::LensModel).map(text)),
+        ("Taken", ascii(Tag::DateTimeOriginal).or_else(|| ascii(Tag::DateTime)).map(text)),
+        ("Exposure", real(Tag::ExposureTime).filter(|t| *t > 0.0).map(|t| text(exposure(t)))),
+        ("Aperture", real(Tag::FNumber).map(|f| text(format!("f/{f}")))),
+        ("ISO", exif.get_field(Tag::PhotographicSensitivity, exif::In::PRIMARY).and_then(|f| f.value.get_uint(0)).map(|iso| text(iso.to_string()))),
+        ("Focal length", real(Tag::FocalLength).map(|mm| text(format!("{mm} mm")))),
+        ("Software", ascii(Tag::Software).map(text)),
+        ("Location", location.map(|(lat, lon)| {
+            Val::Link(format!("{lat:.5}, {lon:.5}"), format!("https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=15/{lat}/{lon}"))
+        })),
+    ];
+    rows.into_iter().filter_map(|(label, value)| Some((label, value?))).collect()
 }
 
 /// The sections as JSON for FileDetails.qml. Qt thread: sizes and dates use the locale.
@@ -534,6 +551,8 @@ mod tests {
         assert_eq!(duration(65.25), "1:05.2");
         assert_eq!(duration(3725.0), "1:02:05.0");
         assert_eq!((g3(29.97), g3(23.976), g3(25.0), g3(59.94), g3(0.5)), ("30".into(), "24".into(), "25".into(), "59.9".into(), "0.5".into()));
+        assert_eq!((fps("30000/1001"), fps("0/0"), fps("25/0")), (", 30 fps".into(), String::new(), String::new()));
+        assert_eq!((exposure(0.004), exposure(2.0)), ("1/250 s".into(), "2 s".into()));
     }
 
     #[test]
