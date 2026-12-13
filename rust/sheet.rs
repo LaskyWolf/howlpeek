@@ -395,24 +395,17 @@ fn format_cell(value: &Data, format: &str, point: &str, group: &str) -> String {
     }
 }
 
-/// `value` with an Excel number format such as `#,##0.00 [$€-410]` or `0%`. None for "General" or
-/// a format without digits, which the caller shows in the locale's own way.
-fn format_number(value: f64, format: &str, point: &str, group: &str) -> Option<String> {
-    if format.is_empty() || format.eq_ignore_ascii_case("general") {
-        return None;
-    }
-    // ponytail: covers decimals, thousands, %, currency and literal text; not conditional or fraction formats
-    let negative_section = value < 0.0 && format.contains(';');
-    let raw = format.split(';').nth(negative_section as usize).unwrap_or_default();
+/// A section of an Excel number format with only what is shown: the currency symbol of `[$€-410]`, without
+/// colours, conditions, padding, fill and quoting.
+fn clean_section(raw: &str) -> String {
     let mut section = String::new();
     let mut chars = raw.chars();
     while let Some(c) = chars.next() {
         match c {
             '[' => {
                 let inner: String = chars.by_ref().take_while(|&c| c != ']').collect();
-                if let Some(currency) = inner.strip_prefix('$') {
-                    section.push_str(currency.split('-').next().unwrap_or_default()); // [$€-410] -> €
-                } // other brackets are colours and conditions
+                let currency = inner.strip_prefix('$').map(|c| c.split('-').next().unwrap_or_default());
+                section.push_str(currency.unwrap_or_default()); // [$€-410] -> €; other brackets are colours and conditions
             }
             '_' | '*' => {
                 chars.next(); // padding and fill
@@ -421,6 +414,31 @@ fn format_number(value: f64, format: &str, point: &str, group: &str) -> Option<S
             c => section.push(c),
         }
     }
+    section
+}
+
+/// Digits with `group` between thousands. By hand: Qt skips the separator on 4-digit numbers in some
+/// locales, Excel doesn't.
+fn grouped(int: &str, group: &str) -> String {
+    let mut text = String::new();
+    for (i, digit) in int.chars().enumerate() {
+        if i > 0 && (int.len() - i) % 3 == 0 {
+            text.push_str(group);
+        }
+        text.push(digit);
+    }
+    text
+}
+
+/// `value` with an Excel number format such as `#,##0.00 [$€-410]` or `0%`. None for "General" or
+/// a format without digits, which the caller shows in the locale's own way.
+fn format_number(value: f64, format: &str, point: &str, group: &str) -> Option<String> {
+    if format.is_empty() || format.eq_ignore_ascii_case("general") {
+        return None;
+    }
+    // ponytail: covers decimals, thousands, %, currency and literal text; not conditional or fraction formats
+    let negative_section = value < 0.0 && format.contains(';');
+    let section = clean_section(format.split(';').nth(negative_section as usize).unwrap_or_default());
     let start = section.find(['#', '0', '?'])?;
     let len = section[start..].find(|c| !"#0?,.".contains(c)).unwrap_or(section.len() - start);
     let digits = &section[start..start + len];
@@ -428,14 +446,7 @@ fn format_number(value: f64, format: &str, point: &str, group: &str) -> Option<S
     let number = if section.contains('%') { value.abs() * 100.0 } else { value.abs() };
     let fixed = format!("{number:.decimals$}");
     let (int, frac) = fixed.split_once('.').unwrap_or((&fixed, ""));
-    let mut text = String::new();
-    for (i, digit) in int.chars().enumerate() {
-        // Grouped by hand: Qt skips the separator on 4-digit numbers in some locales, Excel doesn't
-        if i > 0 && (int.len() - i) % 3 == 0 && digits.contains(',') {
-            text.push_str(group);
-        }
-        text.push(digit);
-    }
+    let mut text = if digits.contains(',') { grouped(int, group) } else { int.to_string() };
     if !frac.is_empty() {
         text = format!("{text}{point}{frac}");
     }
