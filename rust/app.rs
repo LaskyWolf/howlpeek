@@ -135,41 +135,46 @@ fn unreadable(path: &Path) -> String {
     }
 }
 
+/// A test for one kind of view: the kind when the file is one, given its path and the path as text.
+type KindTest = fn(&Path, &str) -> Option<&'static str>;
+
+/// The kinds of QML view, tried in this order.
+const KINDS: &[KindTest] = &[
+    |p, _| p.is_dir().then_some("folder"),
+    |_, t| helpers::mime_inherits(t, "application/pdf").then_some("pdf"), // before images: Qt's PDF image plugin would read it as one
+    |p, _| crate::comic::is_comic(p).then_some("comic"), // before archives and images: a .cbz is a zip, and Dolphin may have a thumbnail of it
+    |p, _| crate::model::is_model(p).then_some("model"), // before text: .gltf and .obj are text files too
+    |_, t| crate::media::kind(t),
+    |p, t| is_font(p, t).then_some("font"),
+    |p, _| is_sheet(p).then_some("sheet"),
+    |p, _| crate::office::handles(p).then_some("office"),
+    |p, t| (embedded::has_preview(p) || helpers::can_read_image(t)).then_some("image"),
+    |_, t| helpers::mime_inherits(t, "text/markdown").then_some("markdown"),
+    |_, t| (helpers::mime_inherits(t, "text/html") || helpers::mime_inherits(t, "application/xhtml+xml")).then_some("html"),
+    |_, t| ARCHIVES.contains(&helpers::mime_info(t).name.as_str()).then_some("archive"),
+    |_, t| helpers::mime_inherits(t, "text/plain").then_some("text"),
+    |p, _| embedded::thumbnail(p).map(|_| "image"),
+];
+
 /// Which QML view shows the file.
 fn kind_of(path: &Path) -> &'static str {
     let text = path.to_string_lossy();
-    if path.is_dir() {
-        "folder"
-    } else if helpers::mime_inherits(&text, "application/pdf") {
-        "pdf" // before images: Qt's PDF image plugin would read it as one
-    } else if crate::comic::is_comic(path) {
-        "comic" // before archives and images: a .cbz is a zip, and Dolphin may have a thumbnail of it
-    } else if crate::model::is_model(path) {
-        "model" // before text: .gltf and .obj are text files too
-    } else if let Some(kind) = crate::media::kind(&text) {
-        kind
-    } else if path.extension().is_some_and(|e| ["ttf", "otf", "ttc", "otc", "woff", "woff2"].contains(&e.to_string_lossy().to_lowercase().as_str()))
-        || helpers::mime_info(&text).name.starts_with("font/")
-    {
-        "font" // by suffix too: .otf/.otc are also OpenDocument template globs
-    } else if is_sheet(path) {
-        "sheet"
-    } else if crate::office::handles(path) {
-        "office"
-    } else if embedded::has_preview(path) || helpers::can_read_image(&text) {
-        "image"
-    } else if helpers::mime_inherits(&text, "text/markdown") {
-        "markdown"
-    } else if helpers::mime_inherits(&text, "text/html") || helpers::mime_inherits(&text, "application/xhtml+xml") {
-        "html"
-    } else if ARCHIVES.contains(&helpers::mime_info(&text).name.as_str()) {
-        "archive"
-    } else if helpers::mime_inherits(&text, "text/plain") {
-        "text"
-    } else if embedded::thumbnail(path).is_some() {
-        "image"
-    } else {
-        "other"
+    KINDS.iter().find_map(|test| test(path, &text)).unwrap_or("other")
+}
+
+/// By suffix too: .otf and .otc are also OpenDocument template globs.
+fn is_font(path: &Path, text: &str) -> bool {
+    let ext = path.extension().map_or(String::new(), |e| e.to_string_lossy().to_lowercase());
+    ["ttf", "otf", "ttc", "otc", "woff", "woff2"].contains(&ext.as_str()) || helpers::mime_info(text).name.starts_with("font/")
+}
+
+/// What a text view reads: the text, or Markdown and HTML as HTML. Empty for other views.
+fn content(kind: &str, path: &Path) -> String {
+    match kind {
+        "text" => read_text(path),
+        "markdown" => fit_images(&helpers::markdown_to_html(&read_text(path))),
+        "html" => fit_images(&read_text(path)),
+        _ => String::new(),
     }
 }
 
@@ -277,15 +282,31 @@ impl qobject::Peek {
         self.show_file();
     }
 
-    fn show_file(mut self: Pin<&mut Self>) {
-        let Some(path) = self.current().cloned() else { return };
-        let files = &self.rust().files;
-        let (index, count) = (self.rust().index, files.len());
+    /// The files before and after this one when they are pictures Qt reads itself: loaded ahead, they show
+    /// at once.
+    fn neighbours(&self) -> (QUrl, QUrl) {
+        let (files, index) = (&self.rust().files, self.rust().index);
+        let count = files.len();
         let neighbour = |delta: usize| {
             let p = &files[(index + delta) % count];
             if count > 1 && kind_of(p) == "image" && direct_image(p) { url(p) } else { QUrl::default() }
         };
-        let (previous, next) = (neighbour(count - 1), neighbour(1));
+        (neighbour(count - 1), neighbour(1))
+    }
+
+    /// A picture Qt reads is shown from its file; other "image" files show a preview taken from them.
+    fn show_picture(mut self: Pin<&mut Self>, path: &Path, kind: &str) {
+        let direct = kind == "image" && direct_image(path);
+        self.as_mut().set_picture(if direct { url(path) } else { QUrl::default() });
+        if kind == "image" && !direct {
+            self.as_mut().load_picture(path.to_path_buf());
+        }
+    }
+
+    fn show_file(mut self: Pin<&mut Self>) {
+        let Some(path) = self.current().cloned() else { return };
+        let (previous, next) = self.neighbours();
+        let count = self.rust().files.len();
         let text = path.to_string_lossy();
         let mime = helpers::mime_info(&text);
         let problem = unreadable(&path);
@@ -298,19 +319,9 @@ impl qobject::Peek {
         if self.kind().to_string() != kind {
             self.as_mut().set_kind(QString::default());
         }
-        let content = match kind {
-            "text" => read_text(&path),
-            "markdown" => fit_images(&helpers::markdown_to_html(&read_text(&path))),
-            "html" => fit_images(&read_text(&path)),
-            _ => String::new(),
-        };
-        self.as_mut().set_text(QString::from(content.as_str()));
+        self.as_mut().set_text(QString::from(content(kind, &path).as_str()));
         self.as_mut().set_source(url(&path));
-        let direct = kind == "image" && direct_image(&path);
-        self.as_mut().set_picture(if direct { url(&path) } else { QUrl::default() });
-        if kind == "image" && !direct {
-            self.as_mut().load_picture(path.clone());
-        }
+        self.as_mut().show_picture(&path, kind);
         self.as_mut().set_problem(QString::from(problem.as_str()));
         self.as_mut().set_path(QString::from(text.as_ref()));
         self.as_mut().set_details(QString::from(details.as_str()));
