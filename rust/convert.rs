@@ -26,12 +26,13 @@ fn home() -> PathBuf {
 }
 
 /// Changes whenever the file does, so an edited file is never shown from a stale cache.
-/// md5 of the path, size and modification time.
+/// A hash of the path, size and modification time: names cache files, nothing secret.
 pub fn cache_key(path: &Path) -> Option<String> {
+    use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
     use std::os::unix::fs::MetadataExt;
     let meta = std::fs::metadata(path).ok()?;
     let nanos = meta.mtime() as i128 * 1_000_000_000 + meta.mtime_nsec() as i128;
-    Some(format!("{:x}", md5::compute(format!("{}:{nanos}:{}", path.display(), meta.size()))))
+    Some(format!("{:016x}", BuildHasherDefault::<DefaultHasher>::default().hash_one((path, nanos, meta.size()))))
 }
 
 /// The running job. Dropping it kills the converter.

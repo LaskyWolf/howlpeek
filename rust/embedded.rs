@@ -6,7 +6,6 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 const BLEND_HEAD: u64 = 4_000_000; // the .blend thumbnail sits near the start; never decompress a whole scene
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -42,11 +41,8 @@ fn extracted(path: &Path) -> Option<PathBuf> {
     if !has_preview(path) {
         return None;
     }
-    // Changes whenever the file does, so an edited file never shows a stale preview
-    let meta = path.metadata().ok()?;
-    let mtime = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_nanos();
-    let key = format!("{:x}", md5::compute(format!("{}:{mtime}:{}", path.display(), meta.len())));
-    let cache = crate::browse::cache_home().join("howlpeek");
+    let key = crate::convert::cache_key(path)?; // changes with the file: an edited file never shows a stale preview
+    let cache = crate::convert::cache_dir();
     let out = cache.join(format!("{key}.png"));
     if !out.exists() {
         let bytes = match suffix(path).as_str() {

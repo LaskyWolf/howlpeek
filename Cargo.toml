@@ -20,7 +20,6 @@ cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_full"] }
 flate2 = "1"
 kamadak-exif = "0.6.2"
-md5 = "0.7"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-29"] }
 memchr = "2"
 memmap2 = "0.9"
