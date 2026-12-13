@@ -115,6 +115,14 @@ check_qt() {
 }
 
 # 3. Rust: the distribution's, unless it is older than the crates need; then rustup, after asking
+# Asks on the terminal before installing rustup; stops the installer on anything but yes.
+confirm_rustup() {
+    [ -r /dev/tty ] || fail "can't ask for confirmation without a terminal. Run again with HOWLPEEK_ASSUME_YES=1, or install Rust $MIN_RUST or newer yourself."
+    printf 'Install rustup into your home folder? [y/N] '
+    read -r answer </dev/tty
+    case "$answer" in [yY]*) ;; *) fail "Rust $MIN_RUST or newer is needed. Install it, then run this installer again." ;; esac
+}
+
 check_rust() {
     have=$(rustc --version 2>/dev/null | cut -d' ' -f2 || true)
     if [ -n "$have" ] && command -v cargo >/dev/null && version_ge "$have" "$MIN_RUST"; then
@@ -127,20 +135,20 @@ check_rust() {
         export RUSTUP_TOOLCHAIN=stable
         return
     fi
+    install_rustup "$have"
+}
+
+# Installs rustup into the home folder, after asking unless HOWLPEEK_ASSUME_YES is set.
+install_rustup() {
     cat <<EOF
 
-Your Rust is ${have:-missing}; HowlPeek needs Rust $MIN_RUST or newer to build.
+Your Rust is ${1:-missing}; HowlPeek needs Rust $MIN_RUST or newer to build.
 The installer can install rustup (https://rustup.rs), the official Rust installer, into ~/.cargo
 and ~/.rustup in your home folder. Your system's Rust stays as it is.
 Remove it later with: rustup self uninstall
 
 EOF
-    if [ -z "$YES" ]; then
-        [ -r /dev/tty ] || fail "can't ask for confirmation without a terminal. Run again with HOWLPEEK_ASSUME_YES=1, or install Rust $MIN_RUST or newer yourself."
-        printf 'Install rustup into your home folder? [y/N] '
-        read -r answer </dev/tty
-        case "$answer" in [yY]*) ;; *) fail "Rust $MIN_RUST or newer is needed. Install it, then run this installer again." ;; esac
-    fi
+    [ -n "$YES" ] || confirm_rustup
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path \
         || fail "rustup failed to install; the lines above say why."
     hash -r  # forget where the old rustc was
