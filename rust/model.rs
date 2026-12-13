@@ -227,6 +227,25 @@ fn url(path: &Path) -> QUrl {
     QUrl::from_local_file(&QString::from(path.to_string_lossy().as_ref()))
 }
 
+/// "1,204 meshes  ·  3 animations" for the footer.
+fn stats_line(counts: &[(u64, &str)]) -> String {
+    counts.iter().map(|(n, what)| format!("{} {what}", helpers::locale_number(*n as f64))).collect::<Vec<_>>().join("  ·  ")
+}
+
+/// Counted and nothing to draw: the view would stay empty without saying why.
+fn is_empty(counts: &[(u64, &str)]) -> bool {
+    !counts.is_empty() && counts.iter().all(|(n, what)| *n == 0 || what.starts_with("animation"))
+}
+
+/// Only formats that can carry animations; glTF says in its header whether it does.
+fn may_animate(model: &Path, counts: &[(u64, &str)]) -> bool {
+    match suffix(model).as_str() {
+        "glb" | "gltf" => counts.iter().any(|(_, what)| what.starts_with("animation")),
+        "fbx" | "dae" => true,
+        _ => false,
+    }
+}
+
 fn load(thread: cxx_qt::CxxQtThread<Model>, path: PathBuf, generation: Arc<AtomicU64>) {
     let mine = generation.load(Ordering::Relaxed);
     let alive = || generation.load(Ordering::Relaxed) == mine;
@@ -261,9 +280,7 @@ fn load(thread: cxx_qt::CxxQtThread<Model>, path: PathBuf, generation: Arc<Atomi
     }));
 
     let counts = counts(&stats_of);
-    let stats = counts.iter().map(|(n, what)| format!("{} {what}", helpers::locale_number(*n as f64))).collect::<Vec<_>>().join("  ·  ");
-    // Counted and nothing to draw: the view would stay empty without saying why
-    let empty = !counts.is_empty() && counts.iter().all(|(n, what)| *n == 0 || what.starts_with("animation"));
+    let (stats, empty) = (stats_line(&counts), is_empty(&counts));
     send(Box::new(move |mut model| {
         model.as_mut().set_stats(QString::from(stats.as_str()));
         if empty {
@@ -271,13 +288,7 @@ fn load(thread: cxx_qt::CxxQtThread<Model>, path: PathBuf, generation: Arc<Atomi
         }
     }));
 
-    // Only formats that can carry animations; glTF says in its header whether it does
-    let animated = match suffix(&model).as_str() {
-        "glb" | "gltf" => counts.iter().any(|(_, what)| what.starts_with("animation")),
-        "fbx" | "dae" => true,
-        _ => false,
-    };
-    if let Some(qml) = animated.then(|| animated_scene(&model, &alive)).flatten() {
+    if let Some(qml) = may_animate(&model, &counts).then(|| animated_scene(&model, &alive)).flatten() {
         let scene = url(&qml);
         send(Box::new(move |model| model.set_scene(scene)));
     }
