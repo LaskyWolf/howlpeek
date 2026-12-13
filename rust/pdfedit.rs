@@ -167,127 +167,162 @@ pub fn pressure_runs(points: &[(f64, f64)], pressures: &[f64], width: f64) -> Ve
     runs.into_iter().filter(|(run, _)| run.len() > 1).map(|(run, factor)| (run, width * factor)).collect()
 }
 
+/// What an annotation needs before it becomes a PDF dictionary: its subtype, the area it covers, how far the
+/// stroke reaches past that area, the drawing commands, their resources and the subtype's own keys.
+struct Annot {
+    subtype: &'static str,
+    area: [f64; 4],
+    pad: f64,
+    ap: String,
+    resources: Dictionary,
+    extra: Dictionary,
+}
+
+/// A drawing's colour as PDF operands ("0.100 0.200 0.300") and its line width.
+struct Style {
+    color: String,
+    width: f64,
+}
+
+/// The annotation dictionary and the picture viewers draw for it.
+fn build(annot: Annot, rgb: [f64; 3]) -> (Dictionary, Stream) {
+    let p = annot.pad;
+    let area = [annot.area[0] - p, annot.area[1] - p, annot.area[2] + p, annot.area[3] + p];
+    let appearance = Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => area.map(Object::from).to_vec(), "Resources" => annot.resources },
+        annot.ap.into_bytes(),
+    );
+    let mut dict = dictionary! {
+        "Type" => "Annot",
+        "Subtype" => Object::Name(annot.subtype.into()),
+        "Rect" => area.map(Object::from).to_vec(),
+        "F" => 4, // print it too
+        "C" => rgb.map(Object::from).to_vec(),
+    };
+    dict.extend(&annot.extra);
+    (dict, appearance)
+}
+
+fn border(w: f64) -> Dictionary {
+    dictionary! { "BS" => dictionary! { "W" => w } }
+}
+
+/// The corners of a [x0, y0, x1, y1] rectangle on the shown page, in PDF space.
+fn corners(r: &[f64], to_pdf: &Matrix) -> [(f64, f64); 4] {
+    [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])].map(|p| map(to_pdf, p))
+}
+
+/// A rectangle or an ellipse. The stroke's middle runs on the drawn shape; PDF borders sit inside the box.
+fn shape_annot(ellipse_shape: bool, rect: &[f64], to_pdf: &Matrix, style: &Style) -> Annot {
+    let area = bounds(&corners(rect, to_pdf));
+    let [x0, y0, x1, y1] = area;
+    let path = if ellipse_shape { ellipse(area) } else { format!("{x0:.2} {y0:.2} {:.2} {:.2} re", x1 - x0, y1 - y0) };
+    let Style { color, width } = style;
+    let ap = format!("{width:.2} w {color} RG {path} S");
+    Annot { subtype: if ellipse_shape { "Circle" } else { "Square" }, area, pad: width / 2.0, ap, resources: Dictionary::new(), extra: border(*width) }
+}
+
+fn arrow_annot(points: &[(f64, f64)], to_pdf: &Matrix, style: &Style) -> Annot {
+    let Style { color, width } = style;
+    let (start, end) = (map(to_pdf, points[0]), map(to_pdf, points[1]));
+    let head = arrow_head(start, end, *width);
+    let mut ap = format!("{width:.2} w 1 J 1 j {color} RG {:.2} {:.2} m {:.2} {:.2} l S", start.0, start.1, end.0, end.1);
+    for side in head {
+        ap += &format!(" {:.2} {:.2} m {:.2} {:.2} l S", end.0, end.1, side.0, side.1);
+    }
+    let mut extra = border(*width);
+    extra.set("L", [start.0, start.1, end.0, end.1].map(Object::from).to_vec());
+    extra.set("LE", vec![Object::Name(b"None".to_vec()), Object::Name(b"OpenArrow".to_vec())]);
+    Annot { subtype: "Line", area: bounds(&[start, end, head[0], head[1]]), pad: *width, ap, resources: Dictionary::new(), extra }
+}
+
+/// One Ink annotation along `run`, already in PDF space. A marker is a see-through highlighter with a flat tip.
+fn ink_annot(run: &[(f64, f64)], marker: bool, color: &str, width: f64) -> Annot {
+    let cap = if marker { 0 } else { 1 };
+    let mut ap = format!("{}{width:.2} w {cap} J 1 j {color} RG", if marker { "/A gs " } else { "" });
+    for (i, (x, y)) in run.iter().enumerate() {
+        ap += &format!(" {x:.2} {y:.2} {}", if i == 0 { "m" } else { "l" });
+    }
+    ap += " S";
+    let mut extra = border(width);
+    if marker {
+        extra.set("CA", 0.4);
+    }
+    let ink: Vec<Object> = run.iter().flat_map(|&(x, y)| [x, y]).map(Object::from).collect();
+    extra.set("InkList", vec![Object::Array(ink)]);
+    Annot { subtype: "Ink", area: bounds(run), pad: width / 2.0, ap, resources: see_through(marker), extra }
+}
+
+/// A pen or marker stroke: one Ink annotation, or one per stretch of even pressure.
+fn ink_annots(drawing: &Value, marker: bool, points: Vec<(f64, f64)>, to_pdf: &Matrix, style: &Style) -> Vec<Annot> {
+    let pressures = numbers(&drawing["pressures"]);
+    let runs = if !marker && !pressures.is_empty() {
+        pressure_runs(&points, &pressures, style.width)
+    } else {
+        vec![(points, if marker { 12.0 } else { style.width })]
+    };
+    runs.into_iter()
+        .map(|(run, width)| {
+            let run: Vec<_> = run.into_iter().map(|p| map(to_pdf, p)).collect();
+            ink_annot(&run, marker, &style.color, width)
+        })
+        .collect()
+}
+
+fn highlight_annot(drawing: &Value, to_pdf: &Matrix, style: &Style) -> Option<Annot> {
+    let boxes: Vec<Vec<f64>> = drawing["boxes"].as_array().map(|b| b.iter().map(numbers).collect()).unwrap_or_default();
+    let quads: Vec<[(f64, f64); 4]> = boxes.iter().filter(|b| b.len() == 4).map(|b| corners(b, to_pdf)).collect();
+    if quads.is_empty() {
+        return None;
+    }
+    let mut ap = format!("/A gs {} rg", style.color);
+    for [a, b, c, d] in &quads {
+        // corners in the order QuadPoints wants: top-left, top-right, bottom-left, bottom-right
+        ap += &format!(" {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l h f", a.0, a.1, b.0, b.1, d.0, d.1, c.0, c.1);
+    }
+    let all: Vec<(f64, f64)> = quads.iter().flatten().copied().collect();
+    let mut extra = dictionary! { "CA" => 0.4 };
+    extra.set("QuadPoints", all.iter().flat_map(|&(x, y)| [x, y]).map(Object::from).collect::<Vec<_>>());
+    Some(Annot { subtype: "Highlight", area: bounds(&all), pad: 0.0, ap, resources: see_through(true), extra })
+}
+
+/// Free text, drawn in shown-page coordinates, y up: it rotates with the page, so it reads upright like on screen.
+fn text_annot(drawing: &Value, rect: &[f64], m: &Matrix, color: &str) -> Annot {
+    let text = drawing["text"].as_str().unwrap_or("");
+    let size = drawing["size"].as_f64().unwrap_or(14.0);
+    let mut ap = format!("q {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} cm BT /Helv {size:.2} Tf {color} rg", m[0], m[1], -m[2], -m[3], m[4], m[5]);
+    for (i, line) in text.lines().enumerate() {
+        // the same margin and line spacing as the text box on screen (PdfEditor.qml)
+        let baseline = rect[1] + 2.0 + size * 0.93 + i as f64 * size * 1.16;
+        ap += &format!(" 1 0 0 1 {:.2} {:.2} Tm ({}) Tj", rect[0] + 2.0, -baseline, win_ansi(line));
+    }
+    ap += " ET Q";
+    let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
+    let mut extra = border(0.0);
+    extra.set("DA", Object::string_literal(format!("/Helv {size:.2} Tf {color} rg")));
+    extra.set("Contents", text_string(text));
+    extra.set("Rotate", rotation(m));
+    let resources = dictionary! { "Font" => dictionary! { "Helv" => font } };
+    Annot { subtype: "FreeText", area: bounds(&corners(rect, m)), pad: 0.0, ap, resources, extra }
+}
+
 /// The annotations for one drawing, each with the picture viewers draw for it: one, or a few for a pressure stroke.
 fn annotations(drawing: &Value, to_pdf: &Matrix) -> Vec<(Dictionary, Stream)> {
     let kind = drawing["kind"].as_str().unwrap_or("");
     let rgb = numbers(&drawing["color"]);
     let rgb = [0, 1, 2].map(|i| rgb.get(i).copied().unwrap_or(0.0));
-    let color = format!("{:.3} {:.3} {:.3}", rgb[0], rgb[1], rgb[2]);
-    let width = drawing["width"].as_f64().unwrap_or(1.0);
+    let style = Style { color: format!("{:.3} {:.3} {:.3}", rgb[0], rgb[1], rgb[2]), width: drawing["width"].as_f64().unwrap_or(1.0) };
     let points: Vec<(f64, f64)> = drawing["points"].as_array().map(|p| p.iter().map(pair).collect()).unwrap_or_default();
     let rect = numbers(&drawing["rect"]);
-    let corners = |r: &[f64]| [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])].map(|p| map(to_pdf, p));
-    let mut results = vec![];
-    let mut annot = |subtype: &str, area: [f64; 4], pad: f64, ap: String, resources: Dictionary, extra: Dictionary| {
-        let area = [area[0] - pad, area[1] - pad, area[2] + pad, area[3] + pad];
-        let appearance = Stream::new(
-            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => area.map(Object::from).to_vec(), "Resources" => resources },
-            ap.into_bytes(),
-        );
-        let mut dict = dictionary! {
-            "Type" => "Annot",
-            "Subtype" => Object::Name(subtype.into()),
-            "Rect" => area.map(Object::from).to_vec(),
-            "F" => 4, // print it too
-            "C" => rgb.map(Object::from).to_vec(),
-        };
-        dict.extend(&extra);
-        results.push((dict, appearance));
+    let annots = match kind {
+        "rect" | "ellipse" if rect.len() == 4 => vec![shape_annot(kind == "ellipse", &rect, to_pdf, &style)],
+        "arrow" if points.len() == 2 => vec![arrow_annot(&points, to_pdf, &style)],
+        "pen" | "marker" if points.len() > 1 => ink_annots(drawing, kind == "marker", points, to_pdf, &style),
+        "highlight" => highlight_annot(drawing, to_pdf, &style).into_iter().collect(),
+        "text" if rect.len() == 4 => vec![text_annot(drawing, &rect, to_pdf, &style.color)],
+        _ => Vec::new(),
     };
-    let border = |w: f64| dictionary! { "BS" => dictionary! { "W" => w } };
-    match kind {
-        "rect" | "ellipse" if rect.len() == 4 => {
-            let c = corners(&rect);
-            let area = bounds(&c);
-            // the stroke's middle runs on the drawn rectangle; PDF borders sit inside the annotation's box
-            let [x0, y0, x1, y1] = area;
-            let path = if kind == "rect" {
-                format!("{x0:.2} {y0:.2} {:.2} {:.2} re", x1 - x0, y1 - y0)
-            } else {
-                ellipse(area)
-            };
-            let ap = format!("{width:.2} w {color} RG {path} S");
-            annot(if kind == "rect" { "Square" } else { "Circle" }, area, width / 2.0, ap, Dictionary::new(), border(width));
-        }
-        "arrow" if points.len() == 2 => {
-            let (start, end) = (map(to_pdf, points[0]), map(to_pdf, points[1]));
-            let head = arrow_head(start, end, width);
-            let mut ap = format!("{width:.2} w 1 J 1 j {color} RG {:.2} {:.2} m {:.2} {:.2} l S", start.0, start.1, end.0, end.1);
-            for side in head {
-                ap += &format!(" {:.2} {:.2} m {:.2} {:.2} l S", end.0, end.1, side.0, side.1);
-            }
-            let mut extra = border(width);
-            extra.set("L", [start.0, start.1, end.0, end.1].map(Object::from).to_vec());
-            extra.set("LE", vec![Object::Name(b"None".to_vec()), Object::Name(b"OpenArrow".to_vec())]);
-            annot("Line", bounds(&[start, end, head[0], head[1]]), width, ap, Dictionary::new(), extra);
-        }
-        "pen" | "marker" if points.len() > 1 => {
-            let pressures = numbers(&drawing["pressures"]);
-            let runs = if kind == "pen" && !pressures.is_empty() {
-                pressure_runs(&points, &pressures, width)
-            } else {
-                vec![(points, if kind == "marker" { 12.0 } else { width })]
-            };
-            for (run, width) in runs {
-                let run: Vec<_> = run.into_iter().map(|p| map(to_pdf, p)).collect();
-                let cap = if kind == "marker" { 0 } else { 1 }; // a highlighter has a flat tip
-                let mut ap = format!("{width:.2} w {cap} J 1 j {color} RG");
-                let (resources, mut extra) = (see_through(kind == "marker"), border(width));
-                if kind == "marker" {
-                    ap = format!("/A gs {ap}");
-                    extra.set("CA", 0.4);
-                }
-                for (i, (x, y)) in run.iter().enumerate() {
-                    ap += &format!(" {x:.2} {y:.2} {}", if i == 0 { "m" } else { "l" });
-                }
-                ap += " S";
-                let ink: Vec<Object> = run.iter().flat_map(|&(x, y)| [x, y]).map(Object::from).collect();
-                extra.set("InkList", vec![Object::Array(ink)]);
-                annot("Ink", bounds(&run), width / 2.0, ap, resources, extra);
-            }
-        }
-        "highlight" => {
-            let boxes: Vec<Vec<f64>> = drawing["boxes"].as_array().map(|b| b.iter().map(numbers).collect()).unwrap_or_default();
-            let quads: Vec<[(f64, f64); 4]> = boxes.iter().filter(|b| b.len() == 4).map(|b| corners(b)).collect();
-            if quads.is_empty() {
-                return results;
-            }
-            let mut ap = format!("/A gs {color} rg");
-            for [a, b, c, d] in &quads {
-                // corners in the order QuadPoints wants: top-left, top-right, bottom-left, bottom-right
-                ap += &format!(" {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l {:.2} {:.2} l h f", a.0, a.1, b.0, b.1, d.0, d.1, c.0, c.1);
-            }
-            let all: Vec<(f64, f64)> = quads.iter().flatten().copied().collect();
-            let mut extra = dictionary! { "CA" => 0.4 };
-            extra.set("QuadPoints", all.iter().flat_map(|&(x, y)| [x, y]).map(Object::from).collect::<Vec<_>>());
-            annot("Highlight", bounds(&all), 0.0, ap, see_through(true), extra);
-        }
-        "text" if rect.len() == 4 => {
-            let text = drawing["text"].as_str().unwrap_or("");
-            let size = drawing["size"].as_f64().unwrap_or(14.0);
-            // Drawn in shown-page coordinates, y up: rotates with the page, so it reads upright like on screen
-            let m = to_pdf;
-            let mut ap = format!(
-                "q {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} cm BT /Helv {size:.2} Tf {color} rg",
-                m[0], m[1], -m[2], -m[3], m[4], m[5]
-            );
-            for (i, line) in text.lines().enumerate() {
-                // the same margin and line spacing as the text box on screen (PdfEditor.qml)
-                let baseline = rect[1] + 2.0 + size * 0.93 + i as f64 * size * 1.16;
-                ap += &format!(" 1 0 0 1 {:.2} {:.2} Tm ({}) Tj", rect[0] + 2.0, -baseline, win_ansi(line));
-            }
-            ap += " ET Q";
-            let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
-            let mut extra = border(0.0);
-            extra.set("DA", Object::string_literal(format!("/Helv {size:.2} Tf {color} rg")));
-            extra.set("Contents", text_string(text));
-            extra.set("Rotate", rotation(to_pdf));
-            let resources = dictionary! { "Font" => dictionary! { "Helv" => font } };
-            annot("FreeText", bounds(&corners(&rect)), 0.0, ap, resources, extra);
-        }
-        _ => {}
-    }
-    results
+    annots.into_iter().map(|a| build(a, rgb)).collect()
 }
 
 /// The page rotation a matrix from `page_matrix` undoes, for free text that stays upright in other editors.
