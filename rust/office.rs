@@ -453,16 +453,16 @@ fn slide_variant(text: &str, keep: Option<usize>, background: &str) -> Option<St
 /// A page of the Morph deck: (slide, object or None for the background alone, background color).
 type Page = (usize, Option<usize>, &'static str);
 
-/// Writes a .pptx made for drawing Morph: for every slide in a Morph pair, its background alone, then each
-/// object alone on black and on white. Returns the pages in the deck's order.
-fn morph_deck(path: &Path, slides: &[Slide], dst: &Path) -> io::Result<Vec<Page>> {
-    let bad = |what: &str| io::Error::new(io::ErrorKind::InvalidData, what.to_string());
-    let mut zip = open_zip(path).ok_or_else(|| bad("not a zip"))?;
+fn bad(what: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, what.to_string())
+}
+
+/// The slides around each Morph: each one's background alone, then each object alone on black and on white.
+fn morph_variants(zip: &mut ZipArchive<File>, slides: &[Slide]) -> io::Result<(Vec<Page>, Vec<String>)> {
     let wanted: BTreeSet<usize> = (1..slides.len()).filter(|&i| slides[i].morph).flat_map(|i| [i - 1, i]).collect();
-    let mut pages = Vec::new();
-    let mut parts = Vec::new();
+    let (mut pages, mut parts) = (Vec::new(), Vec::new());
     for &i in &wanted {
-        let text = read_text(&mut zip, &slides[i].part).ok_or_else(|| bad("slide"))?;
+        let text = read_text(zip, &slides[i].part).ok_or_else(|| bad("slide"))?;
         parts.push(slide_variant(&text, None, "").ok_or_else(|| bad("slide"))?);
         pages.push((i, None, ""));
         for (n, object) in slides[i].objects.iter().enumerate() {
@@ -472,40 +472,65 @@ fn morph_deck(path: &Path, slides: &[Slide], dst: &Path) -> io::Result<Vec<Page>
             }
         }
     }
+    Ok((pages, parts))
+}
 
-    // the deck: the original parts, with presentation.xml pointing at the new slides only
-    let pres_text = read_text(&mut zip, "ppt/presentation.xml").ok_or_else(|| bad("presentation"))?;
-    let pres = Document::parse(&pres_text).map_err(|_| bad("presentation"))?;
+/// presentation.xml listing `count` new slides only. Custom shows and extensions go: they name the old slides.
+fn presentation_xml(text: &str, count: usize) -> io::Result<String> {
+    let pres = Document::parse(text).map_err(|_| bad("presentation"))?;
     let root = pres.root_element();
     let (p, p_ns) = prefix(root, P, "p");
     let (r, r_ns) = prefix(root, R, "r");
-    let ids: String = (0..pages.len()).map(|k| format!(r#"<{p}sldId id="{}" {r}id="rIdPeek{k}"/>"#, 256 + k)).collect();
+    let ids: String = (0..count).map(|k| format!(r#"<{p}sldId id="{}" {r}id="rIdPeek{k}"/>"#, 256 + k)).collect();
     let id_list = child(root, P, "sldIdLst").ok_or_else(|| bad("presentation"))?;
     let mut edits = vec![(id_list.range(), format!("<{p}sldIdLst{p_ns}{r_ns}>{ids}</{p}sldIdLst>"))];
-    // these name the old slides
     edits.extend(root.children().filter(|c| is(*c, P, "custShowLst") || is(*c, P, "extLst")).map(|c| (c.range(), String::new())));
-    let pres_out = splice(&pres_text, edits);
+    Ok(splice(text, edits))
+}
 
-    let rels_text = read_text(&mut zip, "ppt/_rels/presentation.xml.rels").ok_or_else(|| bad("relationships"))?;
-    let rels = Document::parse(&rels_text).map_err(|_| bad("relationships"))?;
-    let mut edits: Vec<_> = rels
+/// `text` without the relationships whose type ends with one of `types`, and with `extra` added at the end.
+fn relationships(text: &str, types: &[&str], extra: String, what: &str) -> io::Result<String> {
+    let doc = Document::parse(text).map_err(|_| bad(what))?;
+    let mut edits: Vec<_> = doc
         .root_element()
         .children()
-        .filter(|c| c.attribute("Type").is_some_and(|t| t.ends_with("/slide")))
+        .filter(|c| c.attribute("Type").is_some_and(|t| types.iter().any(|end| t.ends_with(end))))
         .map(|c| (c.range(), String::new()))
         .collect();
-    let new: String = (0..pages.len())
+    if !extra.is_empty() {
+        edits.push((before_end(text, doc.root_element()), extra));
+    }
+    Ok(splice(text, edits))
+}
+
+/// The presentation's relationships pointing at `count` new slides only.
+fn presentation_rels(text: &str, count: usize) -> io::Result<String> {
+    let new: String = (0..count)
         .map(|k| format!(r#"<Relationship Id="rIdPeek{k}" Target="slides/howlpeek{k}.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"/>"#))
         .collect();
-    edits.push((before_end(&rels_text, rels.root_element()), new));
-    let rels_out = splice(&rels_text, edits);
+    relationships(text, &["/slide"], new, "relationships")
+}
 
-    let types_text = read_text(&mut zip, "[Content_Types].xml").ok_or_else(|| bad("content types"))?;
-    let types = Document::parse(&types_text).map_err(|_| bad("content types"))?;
-    let new: String = (0..pages.len())
+/// [Content_Types].xml with `count` new slides added.
+fn content_types(text: &str, count: usize) -> io::Result<String> {
+    let types = Document::parse(text).map_err(|_| bad("content types"))?;
+    let new: String = (0..count)
         .map(|k| format!(r#"<Override PartName="/ppt/slides/howlpeek{k}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>"#))
         .collect();
-    let types_out = splice(&types_text, vec![(before_end(&types_text, types.root_element()), new)]);
+    Ok(splice(text, vec![(before_end(text, types.root_element()), new)]))
+}
+
+/// Writes a .pptx made for drawing Morph: for every slide in a Morph pair, its background alone, then each
+/// object alone on black and on white. Returns the pages in the deck's order.
+fn morph_deck(path: &Path, slides: &[Slide], dst: &Path) -> io::Result<Vec<Page>> {
+    let mut zip = open_zip(path).ok_or_else(|| bad("not a zip"))?;
+    let (pages, parts) = morph_variants(&mut zip, slides)?;
+    // the deck: the original parts, with presentation.xml pointing at the new slides only
+    let rewritten = [
+        ("ppt/presentation.xml", presentation_xml(&read_text(&mut zip, "ppt/presentation.xml").ok_or_else(|| bad("presentation"))?, pages.len())?),
+        ("ppt/_rels/presentation.xml.rels", presentation_rels(&read_text(&mut zip, "ppt/_rels/presentation.xml.rels").ok_or_else(|| bad("relationships"))?, pages.len())?),
+        ("[Content_Types].xml", content_types(&read_text(&mut zip, "[Content_Types].xml").ok_or_else(|| bad("content types"))?, pages.len())?),
+    ];
 
     let mut out = zip::ZipWriter::new(File::create(dst)?);
     let options = zip::write::SimpleFileOptions::default();
@@ -513,25 +538,17 @@ fn morph_deck(path: &Path, slides: &[Slide], dst: &Path) -> io::Result<Vec<Page>
         out.start_file(format!("ppt/slides/howlpeek{k}.xml"), options)?;
         out.write_all(xml.as_bytes())?;
         if let Some(text) = read_text(&mut zip, &rels_name(&slides[page.0].part)) {
-            let doc = Document::parse(&text).map_err(|_| bad("slide relationships"))?;
-            let notes = doc
-                .root_element()
-                .children()
-                .filter(|c| c.attribute("Type").is_some_and(|t| t.ends_with("/notesSlide") || t.ends_with("/comments")))
-                .map(|c| (c.range(), String::new()))
-                .collect();
             out.start_file(format!("ppt/slides/_rels/howlpeek{k}.xml.rels"), options)?;
-            out.write_all(splice(&text, notes).as_bytes())?;
+            out.write_all(relationships(&text, &["/notesSlide", "/comments"], String::new(), "slide relationships")?.as_bytes())?;
         }
     }
-    for (name, text) in [("ppt/presentation.xml", &pres_out), ("ppt/_rels/presentation.xml.rels", &rels_out), ("[Content_Types].xml", &types_out)] {
-        out.start_file(name, options)?;
+    for (name, text) in &rewritten {
+        out.start_file(*name, options)?;
         out.write_all(text.as_bytes())?;
     }
     for i in 0..zip.len() {
         let file = zip.by_index_raw(i)?;
-        let rewritten = ["ppt/presentation.xml", "ppt/_rels/presentation.xml.rels", "[Content_Types].xml"];
-        if !file.name().is_ok_and(|name| rewritten.contains(&name.as_ref())) {
+        if !file.name().is_ok_and(|name| rewritten.iter().any(|(n, _)| *n == name)) {
             out.raw_copy_file(file)?;
         }
     }
