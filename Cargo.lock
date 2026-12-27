@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "howlpeek"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "calamine",
  "csv",
@@ -792,7 +792,7 @@ dependencies = [
 
 [[package]]
 name = "howlpeek-launcher"
-version = "2.0.0"
+version = "2.0.1"
 
 [[package]]
 name = "http"

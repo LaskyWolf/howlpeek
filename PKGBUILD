@@ -1,6 +1,6 @@
 # Personal package for HowlPeek. Build and install from this folder: makepkg -si
 pkgname=howlpeek
-pkgver=2.0.0
+pkgver=2.0.1
 pkgrel=1
 replaces=(quickpeek)  # the app's old name
 conflicts=(quickpeek)
